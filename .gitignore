@@ -7,3 +7,4 @@ __pycache__/
 
 # written by tools/agree.py on every build
 tests/agree_cases.json
+tools/mixlab_out.json
