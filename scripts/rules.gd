@@ -120,6 +120,60 @@ static func around8(g: Array, r: int, c: int, roster: Dictionary) -> Array:
 	return ring8(g, body(g, r, c, roster))
 
 
+# The ways animal k can lie with its first tile on the open tile (r, c): one way for a one-tile animal,
+# across (to the right) or up and down (downward) for a 2-tile one. Each way is an Array of cells.
+static func placements(g: Array, k: String, r: int, c: int, roster: Dictionary) -> Array:
+	if g[r][c] != ".":
+		return []
+	var n := tiles_of(k, roster)
+	if n == 1:
+		return [[Vector2i(r, c)]]
+	var out: Array = []
+	for d in [Vector2i(0, 1), Vector2i(1, 0)]:
+		var cells: Array = []
+		var fits := true
+		for i in n:
+			var q: Vector2i = Vector2i(r, c) + d * i
+			if q.x >= g.size() or q.y >= g[0].size() or g[q.x][q.y] != ".":
+				fits = false
+				break
+			cells.append(q)
+		if fits:
+			out.append(cells)
+	return out
+
+
+# The tile label for a new animal k: k itself for a one-tile animal, else k plus the lowest number
+# not already on the board.
+static func next_label(g: Array, k: String, roster: Dictionary) -> String:
+	if tiles_of(k, roster) == 1:
+		return k
+	var n := 1
+	while true:
+		var label := "%s%d" % [k, n]
+		var used := false
+		for line in g:
+			if line.has(label):
+				used = true
+				break
+		if not used:
+			return label
+		n += 1
+	return k
+
+
+static func put(g: Array, cells: Array, k: String, roster: Dictionary) -> String:
+	var label := next_label(g, k, roster)
+	for q in cells:
+		g[q.x][q.y] = label
+	return label
+
+
+static func lift(g: Array, cells: Array) -> void:
+	for q in cells:
+		g[q.x][q.y] = "."
+
+
 # True when sol has the same thing on (r, c) as g: the same kind and, for a big animal, its other
 # tiles in the same places (the numbers may differ).
 static func same_at(g: Array, sol: Array, r: int, c: int, roster: Dictionary) -> bool:
@@ -404,11 +458,10 @@ static func _rec_move(st: Dictionary, i: int, from: int) -> void:
 		start = from + 1
 	for j in range(start, open.size()):
 		var p: Vector2i = open[j]
-		if g[p.x][p.y] != ".":
-			continue
-		g[p.x][p.y] = ts[i]
-		var s := status(g, p.x, p.y, st["roster"], st["time"])
-		# heat, light and water come from the fixed terrain, so check them now; company is checked at the end
-		if s["heat_ok"] and s["light_ok"] and s["soak_ok"]:
-			_rec_move(st, i + 1, j)
-		g[p.x][p.y] = "."
+		for cells in placements(g, ts[i], p.x, p.y, st["roster"]):
+			put(g, cells, ts[i], st["roster"])
+			var s := status(g, p.x, p.y, st["roster"], st["time"])
+			# heat, light and water come from the fixed terrain, so check them now; company is checked at the end
+			if s["heat_ok"] and s["light_ok"] and s["soak_ok"]:
+				_rec_move(st, i + 1, j)
+			lift(g, cells)

@@ -120,6 +120,42 @@ def test_label_errors():
     assert L.label_errors(["J..."]) != []          # a big animal without a number
 
 
+CAIMAN_ROWS = ["#WP.", "....", ".RWW"]    # one spot: up and down in the left column
+
+
+def test_caiman_moves_in():
+    sols = L.solve_move(CAIMAN_ROWS, "J", 2, time="day")
+    assert sols == [["#WP.", "J1...", "J1RWW"]], sols
+    sol, hints = L.move_hints({"id": "t", "rows": CAIMAN_ROWS, "tokens": "J"})
+    assert len(hints) == 1 and hints[0][:2] == [1, 0], hints
+    assert "up and down" in hints[0][3], hints
+
+
+def test_fill_with_pinned_caiman():
+    # the fill solver, which checks a critter once all its surroundings are set, must count exactly
+    # the fillings a brute-force search finds around a pinned caiman
+    import itertools
+    for rows in (["J1J1.", "..."], ["#J1#", ".J1.", "..."]):
+        g = L.grid(rows)
+        empty = [(r, c) for r in range(len(g)) for c in range(len(g[0])) if g[r][c] == "."]
+        brute = 0
+        for fill in itertools.product("RPW", repeat=len(empty)):
+            for (r, c), k in zip(empty, fill):
+                g[r][c] = k
+            brute += all(L.status(g, r, c, "day")["ok"] for r, c in L.critter_cells(g))
+        counts, _ = L.fillings(rows, "RPW")
+        assert sum(counts.values()) == brute > 0, (rows, sum(counts.values()), brute)
+    assert len(L.solve(["J1J1.", "..."], "RRRW", 10, time="day")) == 3
+
+
+def test_random_move_with_caiman():
+    got = list(L.random_move(3, 4, "J", tries=400, seed=3, keep=2))
+    assert got
+    for rows, sol, hints in got:
+        assert L.solve_move(rows, "J", 2) == [sol]
+        assert sum(t == "J1" for row in L.grid(sol) for t in row) == 2, sol
+
+
 if __name__ == "__main__":
     fails = 0
     for n, f in list(globals().items()):

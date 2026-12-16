@@ -189,6 +189,53 @@ def around8(g, r, c):
     return ring8(g, body(g, r, c))
 
 
+def placements(g, k, r, c):
+    """The ways animal k can lie with its first tile on the open tile (r, c): one way for a one-tile
+    animal, across (to the right) or up and down (downward) for a 2-tile one."""
+    h, w = len(g), len(g[0])
+    if g[r][c] != ".":
+        return []
+    if tiles_of(k) == 1:
+        return [((r, c),)]
+    out = []
+    for dr, dc in ((0, 1), (1, 0)):
+        cells = tuple((r + dr * i, c + dc * i) for i in range(tiles_of(k)))
+        if all(a < h and b < w and g[a][b] == "." for a, b in cells):
+            out.append(cells)
+    return out
+
+
+def next_label(g, k):
+    """The tile label for a new animal k: k itself for a one-tile animal, else k plus the lowest number
+    not already on the board."""
+    if tiles_of(k) == 1:
+        return k
+    used = {t for line in g for t in line if kind(t) == k}
+    n = 1
+    while "%s%d" % (k, n) in used:
+        n += 1
+    return "%s%d" % (k, n)
+
+
+def put(g, cells, k):
+    label = next_label(g, k)
+    for a, b in cells:
+        g[a][b] = label
+    return label
+
+
+def lift(g, cells):
+    for a, b in cells:
+        g[a][b] = "."
+
+
+def lying(cells):
+    """How a big animal lies, for hints: "" for one tile."""
+    if len(cells) == 1:
+        return ""
+    return ", lying across" if cells[0][0] == cells[1][0] else ", lying up and down"
+
+
 def critters_of(rows):
     """One letter per animal on these rows, in reading order: "MMA" for two frogs and a tarantula."""
     g = grid(rows)
@@ -363,12 +410,11 @@ def _solve_move(rows, tokens, limit):
         start = frm + 1 if i > 0 and ts[i - 1] == ts[i] else 0
         for j in range(start, len(opn)):
             r, c = opn[j]
-            if g[r][c] != ".":
-                continue
-            g[r][c] = ts[i]
-            if terrain_ok(g, r, c):
-                rec(i + 1, j)
-            g[r][c] = "."
+            for cells in placements(g, ts[i], r, c):
+                put(g, cells, ts[i])
+                if terrain_ok(g, r, c):
+                    rec(i + 1, j)
+                lift(g, cells)
     rec(0, -1)
     return out
 
@@ -611,26 +657,26 @@ def move_hints(level):
     rnd = 0
 
     def spots(k):
+        """Every placement (a tuple of cells) where k's heat, light and water needs are met."""
         out = []
         for r in range(h):
             for c in range(w):
-                if g[r][c] != ".":
-                    continue
-                g[r][c] = k
-                ok = terrain_ok(g, r, c)
-                g[r][c] = "."
-                if ok:
-                    out.append((r, c))
+                for cells in placements(g, k, r, c):
+                    put(g, cells, k)
+                    ok = terrain_ok(g, r, c)
+                    lift(g, cells)
+                    if ok:
+                        out.append(cells)
         return out
 
-    def fits_now(k, p):
-        """Could k sit at p next to the critters already placed? Returns (ok, why): why is "prey" when
-        the spot is ruled out because predator and prey would be side by side: "eats" or "eaten"."""
-        g[p[0]][p[1]] = k
+    def fits_now(k, cells):
+        """Could k lie on these cells next to the critters already placed? Returns (ok, why): why is
+        "eats" or "eaten" when predator and prey would be side by side."""
+        put(g, cells, k)
         crit = ROSTER[k]
         me_up = awake(crit, TIME)
         ok, why = True, ""
-        for t in animals_in(g, around8(g, *p)):
+        for t in animals_in(g, ring8(g, list(cells))):
             x = kind(t)
             xc = ROSTER[x]
             x_up = awake(xc, TIME)
@@ -640,8 +686,19 @@ def move_hints(level):
                 ok, why = False, "eaten"
             elif me_up and x_up and (x not in crit.get("likes", "") or k not in xc.get("likes", "")):
                 ok = False
-        g[p[0]][p[1]] = "."
+        lift(g, cells)
         return ok, why
+
+    def place(k, cells):
+        label = put(g, cells, k)
+        assert [sg[a][b] for a, b in cells] == [sg[cells[0][0]][cells[0][1]]] * len(cells) \
+            and kind(sg[cells[0][0]][cells[0][1]]) == k, (level.get("id"), k, cells)
+        assert len(cells) == 1 or body(sg, *cells[0]) == list(cells), (level.get("id"), k, cells)
+        left[k] -= 1
+        return label
+
+    def apart(cand):
+        return len({p for cells in cand for p in cells}) == sum(len(cells) for cells in cand)
 
     while sum(left.values()) > 0:
         rnd += 1
@@ -654,23 +711,24 @@ def move_hints(level):
             # only the spots that were ruled out explain why this one is left
             whys[k] = [fits_now(k, p)[1] for p in terr if p not in info[k][1]]
         progress = False
-        # the critter has exactly as many spots as copies to place
+        # the critter has exactly as many spots as copies to place (and big ones don't overlap)
         for k in todo:
             terr, cand = info[k]
-            if len(cand) != left[k]:
+            if len(cand) != left[k] or not apart(cand):
                 continue
             n = len(cand)
-            for p in cand:
+            for cells in cand:
+                way = lying(cells)
                 if len(terr) == n:
-                    text = ("This is the only spot where %s is %s." % (name(k), wants(k))) if n == 1 else \
-                        "There are exactly %d spots where %s is %s, so one goes in each." % (n, name(k), wants(k))
+                    text = ("This is the only spot where %s is %s%s." % (name(k), wants(k), way)) if n == 1 else \
+                        "There are exactly %d spots where %s is %s, so one goes in each%s." % (n, name(k), wants(k), way)
                 else:
                     text = ruled_out_text(name(k), whys[k])
-                hints.append([p[0], p[1], rnd, text])
-            for p in cand:
-                assert sg[p[0]][p[1]] == k, (level.get("id"), k, p)
-                g[p[0]][p[1]] = k
-                left[k] -= 1
+                    if way:
+                        text = text[:-1] + way + "."
+                hints.append([cells[0][0], cells[0][1], rnd, text])
+            for cells in cand:
+                place(k, cells)
             progress = True
             break
         if progress:
@@ -679,24 +737,23 @@ def move_hints(level):
         for k in sorted(todo, key=lambda x: len(info[x][1])):
             cand = info[k][1]
             good = []
-            for p in cand:
-                g[p[0]][p[1]] = k
+            for cells in cand:
+                put(g, cells, k)
                 rest = Counter(left)
                 rest[k] -= 1
                 if _move_possible(g, rest):
-                    good.append(p)
-                g[p[0]][p[1]] = "."
-            if len(good) != left[k]:
+                    good.append(cells)
+                lift(g, cells)
+            if len(good) != left[k] or not apart(good):
                 continue
-            for p in good:
-                assert sg[p[0]][p[1]] == k, (level.get("id"), k, p)
-                g[p[0]][p[1]] = k
-                left[k] -= 1
+            for cells in good:
+                place(k, cells)
                 if ROSTER[k].get("must"):
                     text = "%s needs company close by, and this is the only spot that leaves room for it." % name(k)
                 else:
-                    text = "%s fits %d spots, but anywhere else it would leave someone with no room. So it goes here." % (name(k), len(cand))
-                hints.append([p[0], p[1], rnd, text])
+                    text = "%s fits %d spots, but anywhere else it would leave someone with no room. So it goes here%s." % (
+                        name(k), len(cand), lying(cells))
+                hints.append([cells[0][0], cells[0][1], rnd, text])
             progress = True
             break
         if not progress:
@@ -725,12 +782,11 @@ def _solve_move_with(rows, toks):
         start = frm + 1 if i > 0 and ts[i - 1] == ts[i] else 0
         for j in range(start, len(opn)):
             r, c = opn[j]
-            if g[r][c] != ".":
-                continue
-            g[r][c] = ts[i]
-            if terrain_ok(g, r, c):
-                yield from rec(i + 1, j)
-            g[r][c] = "."
+            for cells in placements(g, ts[i], r, c):
+                put(g, cells, ts[i])
+                if terrain_ok(g, r, c):
+                    yield from rec(i + 1, j)
+                lift(g, cells)
     yield from rec(0, -1)
 
 

@@ -11,6 +11,10 @@ the agreement test (the game's rules give the same answers as the Python rules o
 boards, some with caimans), and the leak test (everything played five times over; nothing may pile up). Godot runs with --verbose,
 and any "leaked at exit" report from Godot fails the step too.
 
+Before the game tests, every script is parsed on its own (godot --check-only, under a second each):
+a script that doesn't compile makes a headless test hang until its time limit, so the build stops
+there instead.
+
 Godot is found from the GODOT environment variable, then the usual install folders, then PATH.
 """
 import glob
@@ -55,8 +59,29 @@ def run(name, cmd, timeout=600):
     return p.returncode == 0 and not any("SCRIPT ERROR" in l or "leaked at exit" in l for l in out)
 
 
+def parse_check(godot):
+    """Parse every GDScript file on its own; print the ones that don't compile. True when all do."""
+    print("== godot parse check")
+    bad = []
+    files = sorted(glob.glob(os.path.join(ROOT, "scripts", "*.gd")) + glob.glob(os.path.join(ROOT, "tests", "*.gd")))
+    for f in files:
+        res = "res://" + os.path.relpath(f, ROOT).replace(os.sep, "/")
+        p = subprocess.run([godot, "--headless", "--path", ROOT, "--check-only", "-s", res], cwd=ROOT,
+                           capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=60)
+        # check-only mode doesn't load the autoloads (Art, Store, Sfx), so names that refer to them come up
+        # as compile errors; only parse errors (syntax, types) count here
+        errs = [l for l in (p.stdout + p.stderr).splitlines() if "Parse Error" in l]
+        if errs:
+            bad.append(res)
+            for l in errs[:3]:
+                print("  ", res, l.strip())
+    print("   %d scripts, %d don't compile" % (len(files), len(bad)))
+    return not bad
+
+
 def main():
     check_only = "--check" in sys.argv
+    parsed = {}
     py = sys.executable
     steps = []
     if not check_only:
@@ -71,7 +96,16 @@ def main():
             steps.append(("godot " + t, [godot, "--headless", "--verbose", "--path", ROOT, "-s", "res://tests/%s.gd" % t]))
     else:
         print("!! Godot not found: set GODOT to the Godot 4 console exe to run the game tests")
-    failed = [name for name, cmd in steps if not run(name, cmd)]
+    failed = []
+    for name, cmd in steps:
+        if name.startswith("godot ") and "godot parse check" not in failed and not parsed.setdefault("ok", parse_check(godot)):
+            failed.append("godot parse check")
+        if name.startswith("godot ") and "godot parse check" in failed:
+            print("==", name, "\n   skipped: a script doesn't compile")
+            failed.append(name)
+            continue
+        if not run(name, cmd):
+            failed.append(name)
     print()
     if failed:
         print("FAILED:", ", ".join(failed))

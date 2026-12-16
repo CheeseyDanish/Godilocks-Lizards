@@ -87,4 +87,7 @@ func caiman_cases() -> void:
 	check(not Rules.label_errors(["J1J1J1"], roster).is_empty(), "a three-tile caiman is rejected")
 	check(not Rules.label_errors(["J..."], roster).is_empty(), "a caiman needs a number")
 	check(Rules.same_at(Rules.grid_from_rows(["J1J1"]), Rules.grid_from_rows(["J2J2"]), 0, 0, roster), "same place, different number, is the same")
+	var sols := Rules.solve_move(["#WP.", "....", ".RWW"], "J", roster, 2, "day")
+	check(sols == [["#WP.", "J1...", "J1RWW"]], "the caiman moves into its one spot (got %s)" % [sols])
+	check(Rules.solve(["J1J1.", "..."], "RRRW", roster, 10, "day").size() == 3, "three fillings around a pinned caiman, as in Python")
 	check(not Rules.same_at(Rules.grid_from_rows(["J1J1."]), Rules.grid_from_rows([".J1J1"]), 0, 1, roster), "a shifted caiman isn't the same")
