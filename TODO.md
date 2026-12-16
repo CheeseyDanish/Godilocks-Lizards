@@ -48,3 +48,14 @@ Pieces that cover more than one tile, like:
 
 These need the same multi-tile support as big animals, plus a way to rotate them in the tray, so it
 makes sense to build both together.
+
+### Feeding the terrarium animals
+
+Andrew's idea (2026-12-16): an option to feed the animals in your terrariums, with accurate diets.
+
+- Each animal gets only what it really eats, from a source: greens and flowers for most tortoises, live insects
+  for leopard geckos, fruit mix plus insects for crested geckos, rodents for snakes, and so on.
+- How often matters as much as what: adult corn snakes and royal pythons eat only every week or two, while
+  tortoises graze daily. The game must never reward overfeeding, in line with the "no animal mistreated" rule.
+- Wild friends aren't fed by the player: they find their own food.
+- Open questions: where it lives (the room screen?), whether it ties into the puzzles, and what it gives back.
