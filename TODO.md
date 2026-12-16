@@ -6,6 +6,16 @@ Design: [docs/superpowers/specs/2026-12-15-night-and-neighbours-design.md](docs/
 plan: [docs/superpowers/plans/2026-12-15-night-and-neighbours.md](docs/superpowers/plans/2026-12-15-night-and-neighbours.md).
 Run `python tools/build.py` after any change to rebuild and check everything.
 
+Follow-up polish (2026-12-16), from the final review:
+
+- Move-in hints only blame a hunter or its prey when that's really why the other spots were ruled out.
+- A critter waiting in the tray on a dusk or night level shows "Asleep" if it will be asleep once placed.
+- With delayed faces, a sleeper's card says it's asleep instead of "Fill the eight tiles...".
+- Every care card cites a diet source, and prey cards also cite the diet sources of the animals that would eat them.
+- Removed the unused moon and dusk icons.
+- Memory: `tests/leak_test.gd` plays everything five times and checks nothing piles up; the game stops its
+  sounds before quitting so Godot reports no leaks at exit.
+
 ## Ideas
 
 ### Big animals that take up several tiles

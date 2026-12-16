@@ -473,6 +473,22 @@ def depth(hints):
 
 # ---------------------------------------------------------------- hints, move-in mode
 
+def ruled_out_text(nm, whys):
+    """Why a critter's other spots were ruled out. whys has one entry per ruled-out spot: "eats" (it would
+    sit beside its prey), "eaten" (beside a hunter) or "" (only crowded)."""
+    prey = [w for w in whys if w]
+    end = ", which leaves this one."
+    crowded = "crowded by the critters already here"
+    if not prey:
+        return "%s's other spots are %s%s" % (nm, crowded, end)
+    beside = "right beside an animal it would eat" if set(prey) == {"eats"} else \
+        "right beside an animal that would eat it" if set(prey) == {"eaten"} else \
+        "right beside a hunter or its prey"
+    if len(prey) == len(whys):
+        return "%s's other spots are %s%s" % (nm, beside, end)
+    return "Some of %s's other spots are %s, and the rest are %s%s" % (nm, beside, crowded, end)
+
+
 def move_hints(level):
     use_time(level.get("time"))
     rows, tokens = level["rows"], level["tokens"]
@@ -525,12 +541,12 @@ def move_hints(level):
         rnd += 1
         todo = [k for k in sorted(left) if left[k] > 0]
         info = {}
-        prey_block = {}
+        whys = {}
         for k in todo:
             terr = spots(k)
             info[k] = (terr, [p for p in terr if fits_now(k, p)[0]])
-            whys = [fits_now(k, p)[1] for p in terr]
-            prey_block[k] = "eats" if "eats" in whys else "eaten" if "eaten" in whys else ""
+            # only the spots that were ruled out explain why this one is left
+            whys[k] = [fits_now(k, p)[1] for p in terr if p not in info[k][1]]
         progress = False
         # the critter has exactly as many spots as copies to place
         for k in todo:
@@ -542,11 +558,8 @@ def move_hints(level):
                 if len(terr) == n:
                     text = ("This is the only spot where %s is %s." % (name(k), wants(k))) if n == 1 else \
                         "There are exactly %d spots where %s is %s, so one goes in each." % (n, name(k), wants(k))
-                elif prey_block[k]:
-                    text = ("%s's other spots are right beside an animal it would eat, which leaves this one." if prey_block[k] == "eats"
-                            else "%s's other spots are right beside an animal that would eat it, which leaves this one.") % name(k)
                 else:
-                    text = "%s's other spots are crowded by the critters already here, which leaves this one." % name(k)
+                    text = ruled_out_text(name(k), whys[k])
                 hints.append([p[0], p[1], rnd, text])
             for p in cand:
                 assert sol[p[0]][p[1]] == k, (level.get("id"), k, p)

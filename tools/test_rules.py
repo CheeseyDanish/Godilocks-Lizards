@@ -57,6 +57,16 @@ def test_finders_keep_time():
     assert L.TIME == "day"
 
 
+def test_ruled_out_wording():
+    eats = "Noodle's other spots are right beside an animal it would eat, which leaves this one."
+    assert L.ruled_out_text("Noodle", ["eats", "eats"]) == eats
+    assert L.ruled_out_text("Pip", ["eaten"]) == "Pip's other spots are right beside an animal that would eat it, which leaves this one."
+    assert L.ruled_out_text("Pip", ["", ""]) == "Pip's other spots are crowded by the critters already here, which leaves this one."
+    mixed = L.ruled_out_text("Noodle", ["eats", ""])
+    assert mixed == ("Some of Noodle's other spots are right beside an animal it would eat, and the rest are "
+                     "crowded by the critters already here, which leaves this one."), mixed
+
+
 if __name__ == "__main__":
     fails = 0
     for n, f in list(globals().items()):

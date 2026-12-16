@@ -131,11 +131,6 @@ ICONS = {
     "icon_danger": icon('<path d="M12 2.8 L22 20.5 H2Z" fill="#e8624f" stroke="#2b2118" stroke-width="1.3" stroke-linejoin="round"/>'
                         '<path d="M12 9 V14.2" stroke="#fff6e8" stroke-width="2.4" stroke-linecap="round"/>'
                         '<circle cx="12" cy="17.4" r="1.3" fill="#fff6e8"/>'),
-    "icon_moon": icon('<path d="M15.5 3 A9 9 0 1 0 21 16.5 A7 7 0 0 1 15.5 3Z" fill="#f4e3a1" stroke="#2b2118" stroke-width="1.3" stroke-linejoin="round"/>'
-                      '<circle cx="10" cy="11" r="1.2" fill="#e2c978"/><circle cx="13" cy="16" r="0.9" fill="#e2c978"/>'),
-    "icon_dusk": icon('<path d="M4 16 A8 8 0 0 1 20 16Z" fill="#f59a4a" stroke="#2b2118" stroke-width="1.3" stroke-linejoin="round"/>'
-                      '<path d="M2 16 H22 M6 20 H18" stroke="#2b2118" stroke-width="1.4" stroke-linecap="round"/>'
-                      '<path d="M12 3.5 V6 M5.5 7 L7 8.6 M18.5 7 L17 8.6" stroke="#f59a4a" stroke-width="1.6" stroke-linecap="round"/>'),
     "icon_sleep": icon('<path d="M5 8 H11 L5 15 H11" fill="none" stroke="#5b6fd6" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>'
                        '<path d="M14 4 H19 L14 9.5 H19" fill="none" stroke="#5b6fd6" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>'),
 }

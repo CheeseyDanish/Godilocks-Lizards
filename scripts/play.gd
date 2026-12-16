@@ -614,7 +614,7 @@ func _render_ibox(state: String, left: int, crit_n: int, ok_n: int) -> void:
     var small := Art.bold(crit["animal"] if st != null else "wants", 13, Art.MUTED)
     small.size_flags_vertical = Control.SIZE_SHRINK_END
     head.add_child(small)
-    if st != null and Store.data["faces"] == "delayed" and not st["complete"]:
+    if st != null and Store.data["faces"] == "delayed" and not st["complete"] and not st["asleep"]:
         col.add_child(Art.bold("Fill the eight tiles around it to see how it feels.", 13, Art.MUTED, true))
     else:
         col.add_child(main.need_chips(k, st, time()))

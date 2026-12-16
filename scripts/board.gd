@@ -16,7 +16,7 @@ var wild := false            # the wild friends chapter: a rainforest floor inst
 var time := "day"            # "dusk" tints the board warm orange, "night" deep blue
 var hinted := {}             # "r,c" -> true
 var sel_crit = null          # Vector2i or null
-var moods := {}              # "r,c" -> "happy" | "wait" | "sad"
+var moods := {}              # "r,c" -> "happy" | "wait" | "sad" | "sleep"
 var badges := {}             # "r,c" -> icon key shown on an unhappy critter
 
 var _anim := {}              # "r,c" -> {"kind": "pop" | "happy", "t": seconds}

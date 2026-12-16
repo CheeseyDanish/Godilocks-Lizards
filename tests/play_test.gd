@@ -15,6 +15,24 @@ func check(ok: bool, what: String) -> void:
 		fails += 1
 
 
+# Every bit of text shown under a node (labels and rich text), joined together.
+func texts(n: Node) -> String:
+	var out := ""
+	if n is Label or n is RichTextLabel:
+		out += n.text + " | "
+	for ch in n.get_children():
+		out += texts(ch)
+	return out
+
+
+# The text on a tray critter's need chips. The chips are built off-screen, so free them after.
+func chip_texts(main, k: String, time: String) -> String:
+	var chips: Node = main.need_chips(k, null, time)
+	var out := texts(chips)
+	chips.free()
+	return out
+
+
 func _run() -> void:
 	await process_frame
 	var store = root.get_node("Store")
@@ -42,6 +60,30 @@ func _run() -> void:
 	check(play.ibox_shows == "text", "ns-1 opens with a message")
 	play.tap(0, 3)
 	check(play.ibox_shows == "card", "tapping sleeping Biscuit shows its card")
+
+	# a day animal in the tray at night shows it will sleep, not its daytime needs
+	var tray: String = chip_texts(main, "T", "night")
+	check(tray.contains("Asleep") and not tray.contains("Sun"), "Biscuit in the tray at night reads Asleep (got %s)" % tray)
+	var day: String = chip_texts(main, "T", "day")
+	check(not day.contains("Asleep"), "Biscuit in the tray by day shows its needs (got %s)" % day)
+
+	# with delayed faces, a sleeper's card still says it's asleep
+	store.data["faces"] = "delayed"
+	main.play_level("ns-2", false)
+	play.show_tip = false
+	play.tap(1, 0)
+	var card: String = texts(play._ibox_body)
+	check(card.contains("Asleep") and not card.contains("Fill the eight"), "delayed faces: sleeping Biscuit's card on Night pond reads Asleep (got %s)" % card)
+	store.data["faces"] = "live"
+
+	# every care card names a source for its diet line, and prey cite the hunters' sources too
+	main.show_care("G")
+	var ember: String = texts(main.overlay)
+	check(ember.contains("Diet source") and ember.contains("RVC factsheet, leopard gecko"), "Ember's card cites a diet source")
+	main.show_care("X")
+	var pip: String = texts(main.overlay)
+	check(pip.contains("Keep it away from") and pip.contains("Smithsonian") and pip.contains("VCA"), "Pip's card cites the sources for who would eat it")
+	main.close_dialog()
 
 	# Restart brings the nudge back
 	main.play_level("sol-1", false)

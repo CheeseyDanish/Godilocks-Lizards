@@ -866,9 +866,10 @@ func need_chips(k: String, st, time: String = "day") -> HFlowContainer:
 		if not show:
 			return 0
 		return 1 if st[ok_key] else 2
-	if st != null and st["asleep"]:
+	# asleep on the board, or still in the tray on a level where it will be asleep
+	if (st != null and st["asleep"]) or (st == null and not Rules.awake(c, time)):
 		f.add_child(Art.chip("icon_sleep", "Asleep", 0))
-		f.add_child(Art.chip("icon_danger", "No hunter near", 1 if st["safe_ok"] else 2))
+		f.add_child(Art.chip("icon_danger", "No hunter near", state.call("safe_ok")))
 		return f
 	if st != null and not st["safe_ok"]:
 		f.add_child(Art.chip("icon_danger", "No hunter near", 2))
@@ -1064,13 +1065,18 @@ func show_care(k: String) -> void:
 		light_line = "a low-UVB animal that hides by day"
 	var habits: String = String(Texts.COMPANY_LINE.get(c["social"], "Lives alone")) + (", soaks in water" if c["soaker"] else "") + ". " + Texts.ACTIVE[c["active"]] + "."
 	# who it eats (from its real diet) and who would eat it
-	var diet := "Not a predator: it eats insects or plants, so it's no danger to anyone here."
+	var diet := "Not a predator: it eats plants or small invertebrates like insects and snails, so it's no danger to anyone here."
 	if String(c["eats"]) != "":
 		diet = "Predator: %s. %s" % [c["eats"], c["diet"]]
+	# its own diet source (the care factsheet when it has no separate one), then each hunter's
+	var srcs: Array = [String(c["diet_src"]) if String(c["diet_src"]) != "" else String(c["source"])]
 	var hunters: Array = []
 	for x in Store.roster.keys():
 		if Rules.is_prey(Store.roster[x], c, k):
 			hunters.append(Store.roster[x]["name"])
+			var hs := "%s: %s" % [Store.roster[x]["name"], Store.roster[x]["diet_src"]]
+			if not srcs.has(hs):
+				srcs.append(hs)
 	if not hunters.is_empty():
 		var names: String = hunters[-1]
 		if hunters.size() > 1:
@@ -1078,8 +1084,7 @@ func show_care(k: String) -> void:
 		diet += " Keep it away from " + names + ", who would eat it."
 	var rows: Array = [["Basking", c["basking"]], ["Light", Texts.LIGHT_WORDS[c["light"]] + ": " + light_line], ["Habits", habits],
 			["Size", String(c["size"]).capitalize()], ["Diet", diet]]
-	if String(c["diet_src"]) != "":
-		rows.append(["Diet source", c["diet_src"]])
+	rows.append(["Diet source", "; ".join(PackedStringArray(srcs))])
 	rows.append_array([["Home", c["home"]["label"]], ["Did you know", c["fact"]], ["Source", c["source"]]])
 	var dl := GridContainer.new()
 	dl.columns = 2
