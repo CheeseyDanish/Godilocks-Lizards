@@ -4,6 +4,7 @@ extends Control
 
 signal tile_tapped(r: int, c: int)
 
+const Rules = preload("res://scripts/rules.gd")
 const GAP := 6.0
 const FRAME := 16.0
 const MAX_TILE := 112.0
@@ -159,18 +160,25 @@ func _draw() -> void:
         draw_style_box(Art.box(_tint(Color("#a8744a")), 24, 8, _tint(Art.WOOD2)), tray)
         draw_style_box(Art.box(_tint(Color("#c79a62")), 16), Rect2(o + Vector2(10, 10), Vector2(bw - 20, bh - 20)))
 
+    # rings around the picked animal's whole body: the side tiles, then the corners
     var edge := {}
     var corner := {}
     if sel_crit != null:
-        for d in [Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1)]:
-            edge[str(sel_crit.x + d.x) + "," + str(sel_crit.y + d.y)] = true
-        for dr in [-1, 1]:
-            for dc in [-1, 1]:
-                corner[str(sel_crit.x + dr) + "," + str(sel_crit.y + dc)] = true
+        var cells: Array = Rules.body(g, sel_crit.x, sel_crit.y, Store.roster)
+        for p in Rules.ring4(g, cells):
+            edge[str(p.x) + "," + str(p.y)] = true
+        for p in Rules.ring8(g, cells):
+            if not edge.has(str(p.x) + "," + str(p.y)):
+                corner[str(p.x) + "," + str(p.y)] = true
 
     for r in rows():
         for c in cols():
             _draw_tile(r, c, t, edge, corner)
+    # big animals go on top, one picture over their whole body
+    for p in Rules.critter_cells(g, Store.roster):
+        var cells: Array = Rules.body(g, p.x, p.y, Store.roster)
+        if cells.size() > 1:
+            _draw_big(cells, t)
 
 
 # board colours at dusk and night (critters and pieces keep their own colours)
@@ -202,7 +210,7 @@ func _draw_tile(r: int, c: int, t: float, edge: Dictionary, corner: Dictionary) 
     # rings: the four side tiles (they set heat and light) and the corners (they count for company and water)
     var ring_col = null
     var ring_w := 3.0
-    if sel_crit != null and sel_crit.x == r and sel_crit.y == c:
+    if sel_crit != null and sel_crit.x == r and sel_crit.y == c and Rules.body(g, r, c, Store.roster).size() == 1:
         ring_col = Art.CREAM
         ring_w = 4.0
     elif edge.has(key):
@@ -218,6 +226,8 @@ func _draw_tile(r: int, c: int, t: float, edge: Dictionary, corner: Dictionary) 
     else:
         var tex: Texture2D
         var scale_k := 0.92
+        if Store.roster.has(Rules.kind(k)) and Rules.tiles_of(Rules.kind(k), Store.roster) > 1:
+            return    # drawn whole, with its marks, by _draw_big
         if Store.roster.has(k):
             tex = Art.critter(k, moods.get(key, "wait"), TEX_PX)
             scale_k = 0.96
@@ -246,6 +256,24 @@ func _draw_tile(r: int, c: int, t: float, edge: Dictionary, corner: Dictionary) 
         var p := rect.position + Vector2(9.5, 9.5)
         draw_circle(p, 6.5, Color("#f5e3c0"))
         draw_circle(p, 4.5, Color("#7a4a24"))
+    _draw_marks(key, rect, t)
+
+
+func _dashed_rect(r: Rect2, col: Color, w: float) -> void:
+    var pts := [r.position, Vector2(r.end.x, r.position.y), r.end, Vector2(r.position.x, r.end.y), r.position]
+    for i in 4:
+        var a: Vector2 = pts[i]
+        var b: Vector2 = pts[i + 1]
+        var length := a.distance_to(b)
+        var dir := (b - a) / length
+        var d := 0.0
+        while d < length:
+            draw_line(a + dir * d, a + dir * min(d + 5.0, length), col, w, true)
+            d += 9.0
+
+
+# The hint dot and the problem badge for the tile (or big animal) with this key and rect.
+func _draw_marks(key: String, rect: Rect2, t: float) -> void:
     if hinted.has(key):
         var p := rect.position + Vector2(rect.size.x - 9, 9)
         draw_circle(p, 7.0, Color.WHITE)
@@ -261,14 +289,37 @@ func _draw_tile(r: int, c: int, t: float, edge: Dictionary, corner: Dictionary) 
             draw_texture_rect(it, Rect2(center - isz / 2.0, isz), false)
 
 
-func _dashed_rect(r: Rect2, col: Color, w: float) -> void:
-    var pts := [r.position, Vector2(r.end.x, r.position.y), r.end, Vector2(r.position.x, r.end.y), r.position]
-    for i in 4:
-        var a: Vector2 = pts[i]
-        var b: Vector2 = pts[i + 1]
-        var length := a.distance_to(b)
-        var dir := (b - a) / length
-        var d := 0.0
-        while d < length:
-            draw_line(a + dir * d, a + dir * min(d + 5.0, length), col, w, true)
-            d += 9.0
+# A big animal: one picture across its whole body (turned a quarter when it lies up and down), the
+# pin mark when it was given, then its hint dot and badge. Moods, marks and animations use its first tile.
+func _draw_big(cells: Array, t: float) -> void:
+    var first: Vector2i = cells[0]
+    var key := str(first.x) + "," + str(first.y)
+    var rect := cell_rect(first.x, first.y)
+    for q in cells:
+        rect = rect.merge(cell_rect(q.x, q.y))
+    var across: bool = cells[1].x == first.x
+    if sel_crit != null and sel_crit == first:
+        draw_style_box(Art.ring(Color(0, 0, 0, 0), 14, Art.CREAM, 4), rect.grow(4.0))
+    var tex := Art.critter(Rules.kind(g[first.x][first.y]), moods.get(key, "wait"), TEX_PX * cells.size())
+    var s := 1.0
+    var rot := 0.0 if across else PI / 2.0
+    if _anim.has(key):
+        var a: Dictionary = _anim[key]
+        if a["kind"] == "pop":
+            var p: float = a["t"] / 0.24
+            s = 0.6 + 0.4 * (1.0 - pow(1.0 - p, 3)) + 0.08 * sin(p * PI)
+        else:
+            var p: float = a["t"] / 0.6
+            rot += sin(p * TAU * 2.0) * 0.06 * (1.0 - p)
+            s = 1.0 + 0.05 * sin(p * PI)
+    if tex:
+        var sz := (rect.size if across else Vector2(rect.size.y, rect.size.x)) * 0.96
+        draw_set_transform(rect.get_center(), rot, Vector2(s, s))
+        draw_texture_rect(tex, Rect2(-sz / 2.0, sz), false)
+        draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+    var b: String = base[first.x][first.y]
+    if b != "." and not is_move:
+        var p := rect.position + Vector2(9.5, 9.5)
+        draw_circle(p, 6.5, Color("#f5e3c0"))
+        draw_circle(p, 4.5, Color("#7a4a24"))
+    _draw_marks(key, rect, t)

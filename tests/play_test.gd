@@ -33,6 +33,16 @@ func chip_texts(main, k: String, time: String) -> String:
 	return out
 
 
+# How many tiles on the board belong to a caiman.
+func caiman_tiles(play) -> int:
+	var n := 0
+	for line in play.g:
+		for t in line:
+			if String(t).begins_with("J"):
+				n += 1
+	return n
+
+
 func _run() -> void:
 	await process_frame
 	var store = root.get_node("Store")
@@ -110,6 +120,82 @@ func _run() -> void:
 	main.show_care("M")
 	check(texts(main.overlay).contains("Specs"), "Dot's card says to keep it away from Specs")
 	main.close_dialog()
+
+	# Specs on the play screen: placing, turning, erasing, undo, labels, saving and hints
+	var tests: Array = [
+		{"id": "t-caiman", "world": 13, "name": "Test caiman", "mode": "move", "wild": true, "rows": ["#WP.", "....", ".RWW"], "tokens": "J",
+			"solution": ["#WP.", "J1...", "J1RWW"], "hints": [[1, 0, 1, "Only spot."]], "nudge": "Look left.", "critters": "J"},
+		{"id": "t-caiman2", "world": 13, "name": "Two caimans", "mode": "move", "wild": true, "rows": ["....", "....", "...."], "tokens": "JJ",
+			"solution": ["....", "....", "...."], "hints": [], "nudge": "", "critters": "J"},
+		{"id": "t-caiman3", "world": 13, "name": "Pinned caiman", "wild": true, "rows": ["J1J1.", "..."], "tokens": "RRRW",
+			"solution": ["J1J1R", "RRW"], "hints": [], "nudge": "", "critters": "J"},
+	]
+	for t in tests:
+		store.levels.append(t)
+		store.by_id[t["id"]] = t
+	main.play_level("t-caiman", false)
+	play.sel = "J"
+	play.tap(1, 0)
+	check(play.g[1][0] == "J1" and play.g[1][1] == "J1" and caiman_tiles(play) == 2, "a caiman goes in lying across (got %s)" % [play.rows_of()])
+	play.tap(1, 0)
+	check(play.g[1][0] == "J1" and play.g[2][0] == "J1" and play.g[1][1] == ".", "tapping its head again turns it up and down (got %s)" % [play.rows_of()])
+	play.tap(1, 0)
+	check(play.g[1][1] == "J1" and play.g[2][0] == ".", "and back across (got %s)" % [play.rows_of()])
+	play.do_reset()
+	play.tap(1, 1)
+	var held: Array = play.rows_of()
+	play.tap(1, 1)
+	check(play.rows_of() == held and caiman_tiles(play) == 2, "a caiman with no room to turn stays as it is (got %s)" % [play.rows_of()])
+	play.do_reset()
+	play.tap(0, 3)
+	check(play.g[0][3] == "J1" and play.g[1][3] == "J1", "at the right edge it goes in up and down (got %s)" % [play.rows_of()])
+	play.sel = "erase"
+	play.tap(1, 3)
+	check(caiman_tiles(play) == 0, "Erase on its tail takes the whole caiman away (got %s)" % [play.rows_of()])
+	play.sel = "J"
+	play.tap(1, 0)
+	play.do_undo()
+	check(caiman_tiles(play) == 0, "Undo takes the whole caiman back (got %s)" % [play.rows_of()])
+	play.tap(1, 0)
+	play.do_reset()
+	check(caiman_tiles(play) == 0, "Restart takes the whole caiman away (got %s)" % [play.rows_of()])
+	play.tap(1, 1)
+	main.play_level("t-caiman", true)
+	check(play.g[1][1] == "J1" and play.g[1][2] == "J1", "leaving and coming back keeps the caiman (got %s)" % [play.rows_of()])
+	for i in 4:
+		play.do_hint()
+	check(play.solved_now() and caiman_tiles(play) == 2 and play.g[1][0] == "J1" and play.g[2][0] == "J1",
+		"Hint takes a misplaced caiman back and puts it right (got %s)" % [play.rows_of()])
+	check(play._comfy.text == "1 of 1 comfy", "a solved caiman counts once (got %s)" % play._comfy.text)
+	main.close_dialog()
+
+	main.play_level("t-caiman2", false)
+	play.sel = "J"
+	play.tap(0, 0)
+	play.tap(2, 0)
+	play.tap(1, 2)
+	check(caiman_tiles(play) == 4, "no third caiman from a tray of two (got %s)" % [play.rows_of()])
+	play.sel = "erase"
+	play.tap(0, 1)
+	play.sel = "J"
+	play.tap(0, 2)
+	var labels := {}
+	for line in play.g:
+		for t in line:
+			if String(t).begins_with("J"):
+				labels[t] = int(labels.get(t, 0)) + 1
+	check(labels == {"J1": 2, "J2": 2} and play.g[0][2] == "J1", "a new caiman takes the lowest free number (got %s)" % [play.rows_of()])
+
+	main.play_level("t-caiman3", false)
+	play.tap(0, 1)
+	check(play.sel_crit == Vector2i(0, 0), "tapping a pinned caiman's tail picks the caiman (got %s)" % [play.sel_crit])
+	play.sel = "R"
+	play.tap(1, 0)
+	check(play.supply().get("R", 0) == 2, "pieces still count one per tile (got %s)" % [play.supply()])
+
+	for t in tests:
+		store.levels.erase(t)
+		store.by_id.erase(t["id"])
 	if not had_j:
 		store.roster.erase("J")
 

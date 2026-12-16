@@ -98,8 +98,10 @@ def main():
         print("!! Godot not found: set GODOT to the Godot 4 console exe to run the game tests")
     failed = []
     for name, cmd in steps:
-        if name.startswith("godot ") and "godot parse check" not in failed and not parsed.setdefault("ok", parse_check(godot)):
-            failed.append("godot parse check")
+        if name.startswith("godot ") and "ok" not in parsed:
+            parsed["ok"] = parse_check(godot)
+            if not parsed["ok"]:
+                failed.append("godot parse check")
         if name.startswith("godot ") and "godot parse check" in failed:
             print("==", name, "\n   skipped: a script doesn't compile")
             failed.append(name)

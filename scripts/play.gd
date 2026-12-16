@@ -11,6 +11,8 @@ var main   # main.gd, for dialogs and screen changes
 
 var lv: Dictionary = {}
 var g: Array = []
+var base: Array = []    # the level's starting tiles
+var sol_g: Array = []   # the level's answer, as tiles
 var undo_stack: Array = []
 var sel := "R"
 var sel_crit = null
@@ -174,7 +176,28 @@ func is_move() -> bool:
 
 
 func base_at(r: int, c: int) -> String:
-    return String(lv["rows"][r])[c]
+    return base[r][c]
+
+
+# The animal (or piece) kind on a tile: "J" for a caiman's "J1" tiles.
+func kind_at(r: int, c: int) -> String:
+    return Rules.kind(g[r][c])
+
+
+# True for a tile of an animal that covers more than one tile.
+func is_big(t: String) -> bool:
+    return Store.roster.has(Rules.kind(t)) and Rules.tiles_of(Rules.kind(t), Store.roster) > 1
+
+
+func body(r: int, c: int) -> Array:
+    return Rules.body(g, r, c, Store.roster)
+
+
+# Clear a tile; a big animal goes as a whole.
+func clear_at(r: int, c: int) -> void:
+    for q in body(r, c):
+        g[q.x][q.y] = "."
+        hinted.erase(_key(q.x, q.y))
 
 
 func supply() -> Dictionary:
@@ -182,10 +205,15 @@ func supply() -> Dictionary:
     var toks: String = lv["tokens"]
     for i in toks.length():
         s[toks[i]] = int(s.get(toks[i], 0)) + 1
+    var seen := {}
     for r in H():
         for c in W():
-            if base_at(r, c) == "." and g[r][c] != ".":
-                s[g[r][c]] = int(s.get(g[r][c], 0)) - 1
+            var t: String = g[r][c]
+            if base_at(r, c) == "." and t != "." and not seen.has(t):
+                if is_big(t):
+                    seen[t] = true
+                var k := Rules.kind(t)
+                s[k] = int(s.get(k, 0)) - 1
     return s
 
 
@@ -241,7 +269,7 @@ func mood(r: int, c: int) -> String:
 
 func problem(r: int, c: int) -> String:
     var st := stat(r, c)
-    var crit: Dictionary = Store.roster[g[r][c]]
+    var crit: Dictionary = Store.roster[kind_at(r, c)]
     if not st["safe_ok"]:
         return "icon_danger"
     if not st["heat_ok"]:
@@ -283,6 +311,8 @@ func _happy_set() -> Dictionary:
 func start_level(id: String, keep: bool = true) -> void:
     lv = Store.by_id.get(id, Store.levels[0])
     Store.data["cur"] = lv["id"]
+    base = Rules.grid_from_rows(lv["rows"])
+    sol_g = Rules.grid_from_rows(lv["solution"]) if lv.has("solution") else []
     var saved = Store.data["boards"].get(lv["id"], null) if keep else null
     var src: Array = saved if saved is Array and saved.size() == lv["rows"].size() else lv["rows"]
     g = Rules.grid_from_rows(src)
@@ -302,7 +332,7 @@ func start_level(id: String, keep: bool = true) -> void:
     sel_crit = null
     for r in H():
         for c in W():
-            if sel_crit == null and Store.roster.has(base_at(r, c)):
+            if sel_crit == null and Store.roster.has(Rules.kind(base_at(r, c))):
                 sel_crit = Vector2i(r, c)
     prev_happy = _happy_set()
     Store.persist()
@@ -312,40 +342,86 @@ func start_level(id: String, keep: bool = true) -> void:
 func tap(r: int, c: int) -> void:
     var b := base_at(r, c)
     if b != ".":
-        if Store.roster.has(b):
-            sel_crit = Vector2i(r, c)
+        if Store.roster.has(Rules.kind(b)):
+            sel_crit = body(r, c)[0]
             show_tip = false
             hint_text = ""
             picked = true
             render()
         return
     var cur: String = g[r][c]
-    var s := supply()
-    var next := ""
-    if sel == "erase" or cur == sel:
-        next = "."
-    elif int(s.get(sel, 0)) > 0:
-        next = sel
+    var cur_k := Rules.kind(cur)
+    var before := rows_of()
+    var h_before := hinted.duplicate()
+    var placed = null
+    if sel == "erase" or (cur_k == sel and not (is_big(cur) and body(r, c)[0] == Vector2i(r, c))):
+        # erase, or tap a piece (or a big animal's tail) of the selected kind: it comes off
+        if cur == ".":
+            return
+        clear_at(r, c)
+    elif cur_k == sel:
+        # a big animal's head: turn it, if the tile it would turn onto is open
+        if not _turn(r, c):
+            if _piece_buttons.has(sel):
+                _piece_buttons[sel].shake()
+            return
+        placed = Vector2i(r, c)
+    elif int(supply().get(sel, 0)) > 0:
+        if cur != ".":
+            clear_at(r, c)
+        var ways := Rules.placements(g, sel, r, c, Store.roster)
+        if ways.is_empty():
+            g = Rules.grid_from_rows(before)
+            hinted = h_before
+            if _piece_buttons.has(sel):
+                _piece_buttons[sel].shake()
+            return
+        Rules.put(g, ways[0], sel, Store.roster)
+        placed = Vector2i(r, c)
     else:
         if _piece_buttons.has(sel):
             _piece_buttons[sel].shake()
         return
-    if next == cur:
-        return
-    undo_stack.append({"g": rows_of(), "h": hinted.duplicate()})
-    g[r][c] = next
+    undo_stack.append({"g": before, "h": h_before})
     picked = false
     hinted.erase(_key(r, c))
     hint_text = ""
     show_tip = false
-    if Store.roster.has(next):
-        sel_crit = Vector2i(r, c)
-    elif sel_crit != null and sel_crit == Vector2i(r, c):
+    if placed != null and Store.roster.has(sel):
+        sel_crit = placed
+    elif sel_crit != null and Store.roster.has(Rules.kind(cur)) and body_has(before, cur, sel_crit):
         sel_crit = null
-    if is_move() and next == "." and Store.roster.has(cur) and sel == "erase":
-        sel = cur
+    if is_move() and sel == "erase" and Store.roster.has(cur_k):
+        sel = cur_k
     Sfx.tap()
     after(Vector2i(r, c))
+
+
+# Was cell p part of tile label t on the board as it was (rows)?
+func body_has(rows: Array, t: String, p: Vector2i) -> bool:
+    var old := Rules.grid_from_rows(rows)
+    return p.x < old.size() and p.y < old[p.x].size() and old[p.x][p.y] == t
+
+
+# Turn the big animal whose head is on (r, c) between lying across and up and down.
+# Returns false (and changes nothing) when the tile it would turn onto isn't open.
+func _turn(r: int, c: int) -> bool:
+    var cells := body(r, c)
+    var across: bool = cells[1].x == cells[0].x
+    var d := Vector2i(1, 0) if across else Vector2i(0, 1)
+    var t: String = g[r][c]
+    var want: Array = []
+    for i in cells.size():
+        var q: Vector2i = Vector2i(r, c) + d * i
+        if q.x >= H() or q.y >= W() or (g[q.x][q.y] != "." and g[q.x][q.y] != t):
+            return false
+        want.append(q)
+    for q in cells:
+        g[q.x][q.y] = "."
+        hinted.erase(_key(q.x, q.y))
+    for q in want:
+        g[q.x][q.y] = t
+    return true
 
 
 func after(pop = null) -> void:
@@ -395,41 +471,58 @@ func do_hint() -> void:
         hint_text = lv["nudge"]
         render()
         return
-    var sol: Array = lv["solution"]
     var next = null
     for h in lv["hints"]:
-        if g[h[0]][h[1]] != String(sol[h[0]])[h[1]]:
+        if not Rules.same_at(g, sol_g, h[0], h[1], Store.roster):
             next = h
             break
     if next == null:
         return
     var r: int = next[0]
     var c: int = next[1]
-    var v: String = String(sol[r])[c]
+    var v := Rules.kind(sol_g[r][c])
+    var cells := Rules.body(sol_g, r, c, Store.roster)
     hint_text = next[3]
     picked = false
     undo_stack.append({"g": rows_of(), "h": hinted.duplicate()})
+    # clear the tiles it goes on (a big animal in the way goes as a whole)
+    for q in cells:
+        if g[q.x][q.y] != ".":
+            clear_at(q.x, q.y)
     if int(supply().get(v, 0)) <= 0:
         # take that piece back from a tile where it doesn't belong
-        var cells: Array = []
-        for a in H():
-            for b in W():
-                if base_at(a, b) == "." and g[a][b] == v and String(sol[a])[b] != v:
-                    cells.append(Vector2i(a, b))
+        var wrong: Array = []
+        for p in _placed_of(v):
+            if not Rules.same_at(g, sol_g, p.x, p.y, Store.roster):
+                wrong.append(p)
         var pick = null
-        for p in cells:
+        for p in wrong:
             if not hinted.has(_key(p.x, p.y)):
                 pick = p
                 break
-        if pick == null and not cells.is_empty():
-            pick = cells[0]
+        if pick == null and not wrong.is_empty():
+            pick = wrong[0]
         if pick != null:
-            g[pick.x][pick.y] = "."
-    g[r][c] = v
+            clear_at(pick.x, pick.y)
+    Rules.put(g, cells, v, Store.roster)
     hinted[_key(r, c)] = true
     Store.data["hints_used"] = int(Store.data.get("hints_used", 0)) + 1
     lv["_hints"] = int(lv.get("_hints", 0)) + 1
     after(Vector2i(r, c))
+
+
+# The placed (not given) pieces or animals of kind k: one cell per animal, every tile for a piece.
+func _placed_of(k: String) -> Array:
+    var out: Array = []
+    var seen := {}
+    for a in H():
+        for b in W():
+            var t: String = g[a][b]
+            if base_at(a, b) == "." and Rules.kind(t) == k and not seen.has(t):
+                if is_big(t):
+                    seen[t] = true
+                out.append(Vector2i(a, b))
+    return out
 
 
 func win() -> void:
@@ -449,8 +542,10 @@ func render(pop = null, fresh: Array = []) -> void:
     var when: String = {"dusk": " · dusk", "night": " · night"}.get(time(), "")
     _sub.text = ("%s · %d of %d%s%s" % [Store.worlds[lv["world"]], idx, wl.size(), when, " · solved" if Store.is_solved_id(lv["id"]) else ""]).to_upper()
 
-    if sel_crit != null and not Store.roster.has(g[sel_crit.x][sel_crit.y]):
+    if sel_crit != null and not Store.roster.has(kind_at(sel_crit.x, sel_crit.y)):
         sel_crit = null
+    elif sel_crit != null:
+        sel_crit = body(sel_crit.x, sel_crit.y)[0]
     var moods := {}
     var badges := {}
     for p in critters():
@@ -459,7 +554,6 @@ func render(pop = null, fresh: Array = []) -> void:
         moods[key] = m
         if m == "sad" and (Store.data["faces"] == "live" or stat(p.x, p.y)["complete"]):
             badges[key] = problem(p.x, p.y)
-    var base := Rules.grid_from_rows(lv["rows"])
     board.show_state({"g": g, "base": base, "is_move": is_move(), "wild": lv.get("wild", false), "time": time(), "hinted": hinted, "sel_crit": sel_crit,
         "moods": moods, "badges": badges, "pop": pop, "fresh": fresh})
 
@@ -595,7 +689,7 @@ func _render_ibox(state: String, left: int, crit_n: int, ok_n: int) -> void:
     var k := ""
     var st = null
     if sel_crit != null:
-        k = g[sel_crit.x][sel_crit.y]
+        k = kind_at(sel_crit.x, sel_crit.y)
         st = stat(sel_crit.x, sel_crit.y)
     else:
         k = sel
@@ -628,7 +722,7 @@ func _render_roster(moods: Dictionary) -> void:
     _clear(_roster)
     for p in critters():
         var key := _key(p.x, p.y)
-        var k: String = g[p.x][p.y]
+        var k := kind_at(p.x, p.y)
         var m: String = moods[key]
         var on: bool = sel_crit != null and sel_crit == p
         var b := Button.new()
