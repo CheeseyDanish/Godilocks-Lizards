@@ -6,7 +6,9 @@
 
 Steps: draw the wild art and icons (wild_art.py), rebuild data/levels.json from the chapter plan
 (chapters.py), the Python rule tests, the one-answer check for every level, and the Godot rule test,
-level test and smoke test (each level played through the real play screen), plus the play-screen test.
+level test and smoke test (each level played through the real play screen), plus the play-screen test
+and the leak test (everything played five times over; nothing may pile up). Godot runs with --verbose,
+and any "leaked at exit" report from Godot fails the step too.
 
 Godot is found from the GODOT environment variable, then the usual install folders, then PATH.
 """
@@ -42,13 +44,14 @@ def run(name, cmd, timeout=600):
         print("   TIMED OUT after %ds" % timeout)
         return False
     out = (p.stdout + p.stderr).strip().splitlines()
-    bad = [l for l in out if "FAIL" in l or "SCRIPT ERROR" in l or "Traceback" in l]
+    bad = [l for l in out if "FAIL" in l or "SCRIPT ERROR" in l or "Traceback" in l or "leaked at exit" in l
+           or l.startswith("Leaked instance")]
     for l in bad[:15]:
         print("  ", l)
     summary = [l for l in out if "failed" in l or "levels" in l or "wrote" in l or "chapters" in l]
     last = summary[-1] if summary else (out[-1] if out else "(no output)")
     print("  ", last.strip(), "" if p.returncode == 0 else "   <- exit %d" % p.returncode)
-    return p.returncode == 0 and not any("SCRIPT ERROR" in l for l in out)
+    return p.returncode == 0 and not any("SCRIPT ERROR" in l or "leaked at exit" in l for l in out)
 
 
 def main():
@@ -62,8 +65,8 @@ def main():
               ("every level has one answer", [py, os.path.join(TOOLS, "levelgen.py"), "check"])]
     godot = find_godot()
     if godot:
-        for t in ["rules_test", "run_tests", "play_test", "smoke_test"]:
-            steps.append(("godot " + t, [godot, "--headless", "--path", ROOT, "-s", "res://tests/%s.gd" % t]))
+        for t in ["rules_test", "run_tests", "play_test", "smoke_test", "leak_test"]:
+            steps.append(("godot " + t, [godot, "--headless", "--verbose", "--path", ROOT, "-s", "res://tests/%s.gd" % t]))
     else:
         print("!! Godot not found: set GODOT to the Godot 4 console exe to run the game tests")
     failed = [name for name, cmd in steps if not run(name, cmd)]

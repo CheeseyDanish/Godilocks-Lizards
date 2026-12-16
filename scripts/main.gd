@@ -123,7 +123,7 @@ func _notification(what: int) -> void:
 		elif current != "title":
 			show_screen("title")
 		else:
-			get_tree().quit()
+			Sfx.quit_quietly()
 
 
 func _unhandled_input(event: InputEvent) -> void:

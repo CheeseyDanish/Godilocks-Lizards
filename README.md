@@ -52,6 +52,7 @@ A cozy critter logic puzzle. Opens in Godot 4.2 or newer; tested in Godot 4.2.2 
 - `python tools/test_rules.py` checks the dusk, night and predator rules in Python;
   `godot --headless -s res://tests/rules_test.gd` checks the same cases in the game.
 - `godot --headless -s res://tests/play_test.gd` checks the comfy counter, the nudge after Restart and tapping a critter.
+- `godot --headless -s res://tests/leak_test.gd` plays every level, screen and dialog five times and checks nothing piles up in memory.
 - `godot --headless -s res://tests/run_tests.gd` checks that every level has exactly one answer.
 - `godot --headless -s res://tests/smoke_test.gd` opens the game, solves every level with hints,
   and opens every screen and dialog. It puts your own saved progress back afterwards.

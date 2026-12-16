@@ -12,6 +12,8 @@ var _streak := 0
 
 
 func _ready() -> void:
+    # closing the window goes through quit_quietly() instead of quitting on the spot
+    get_tree().auto_accept_quit = false
     for i in 6:
         var p := AudioStreamPlayer.new()
         add_child(p)
@@ -83,6 +85,30 @@ func _play(s: AudioStream) -> void:
             return
     _players[0].stream = s
     _players[0].play()
+
+
+# Stops every sound and lets go of it.
+func stop_all() -> void:
+    for p in _players:
+        p.stop()
+        p.stream = null
+
+
+# Quits without a sound still playing. Quitting mid-sound leaves the sound in Godot's audio mixer
+# as the engine shuts down, which it reports as leaked objects; a stopped sound needs a moment
+# (a few frames aren't always enough) before the mixer lets go of it.
+func quit_quietly(code: int = 0) -> void:
+    stop_all()
+    # wait on the real clock: a game timer can run ahead of it when frames are quick
+    var until := Time.get_ticks_msec() + 100
+    while Time.get_ticks_msec() < until:
+        await get_tree().process_frame
+    get_tree().quit(code)
+
+
+func _notification(what: int) -> void:
+    if what == NOTIFICATION_WM_CLOSE_REQUEST:
+        quit_quietly()
 
 
 func tap() -> void:

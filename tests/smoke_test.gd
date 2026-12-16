@@ -64,4 +64,4 @@ func _run() -> void:
         f.close()
     else:
         DirAccess.remove_absolute(store.SAVE_PATH)
-    quit(1 if fails > 0 else 0)
+    root.get_node("Sfx").quit_quietly(1 if fails > 0 else 0)
