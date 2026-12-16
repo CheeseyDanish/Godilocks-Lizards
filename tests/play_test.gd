@@ -43,6 +43,89 @@ func caiman_tiles(play) -> int:
 	return n
 
 
+# The text on every button under a node.
+func button_texts(n: Node) -> String:
+	var out := ""
+	if n is Button:
+		out += n.text + " | "
+	for ch in n.get_children():
+		out += button_texts(ch)
+	return out
+
+
+# Solve whatever is on the play screen by laying down its stored answer.
+func solve_here(play) -> void:
+	play.g = play.Rules.grid_from_rows(play.lv["solution"])
+	play.after()
+
+
+# Endless mode: locked until chapter 1 is done, steps up every 3 puzzles, never touches chapter progress.
+func _endless(store, main, play) -> void:
+	store.data = store.blank()
+	store.data["seen_help"] = true
+	store.data["auto"] = false
+	check(store.endless_steps.size() == 7, "endless has 7 steps (got %d)" % store.endless_steps.size())
+	for s in store.endless_steps:
+		check(s["levels"].size() >= 8, "endless step %s has puzzles" % s["name"])
+	check(not store.endless_unlocked(), "endless is locked on a new save")
+	main.show_screen("levels")
+	check(texts(main._map_body).contains("Finish"), "the map says how to unlock endless")
+	for l in store.world_levels(0):
+		store.data["solved"][l["id"]] = {"hints": 0, "at": 0}
+	check(not main._endless_btn.visible, "no Endless button beside Play while locked")
+	check(store.endless_unlocked(), "endless unlocks once chapter 1 is done")
+	main.show_screen("levels")
+	check(main._endless_btn.visible, "the Endless button shows beside Play once unlocked")
+	var cur_before: String = store.data["cur"]
+	var solved_before: int = store.solved_count()
+
+	main.play_endless()
+	check(play.lv.get("endless", false) and play.lv["id"] == "endless", "Endless starts an endless puzzle")
+	check(int(play.lv["step"]) == 0, "the first puzzle is from step 1")
+	check(play._sub.text.contains("ENDLESS") and play._sub.text.contains("PUZZLE 1"), "the header says endless, puzzle 1 (got %s)" % play._sub.text)
+	check(store.data["cur"] == cur_before, "endless doesn't move the chapter bookmark")
+
+	solve_here(play)
+	check(store.endless_done() == 1, "one endless puzzle solved (got %d)" % store.endless_done())
+	check(store.solved_count() == solved_before, "endless puzzles don't count as chapter levels")
+	check(button_texts(main.overlay).contains("Next puzzle"), "the win card offers the next puzzle")
+	check(not store.data["boards"].has("endless"), "a solved endless board isn't kept")
+
+	# the next puzzle is ready, and it is saved, so it comes back after a restart
+	main.play_endless()
+	check(play._sub.text.contains("PUZZLE 2"), "the next one is puzzle 2 (got %s)" % play._sub.text)
+	var saved_rows: Array = play.lv["rows"]
+	play.after()
+	store.persist()
+	store._load_save()
+	check(store.by_id.has("endless") and store.by_id["endless"]["rows"] == saved_rows, "the puzzle in progress survives a restart")
+	check(store.data["boards"].has("endless"), "its board survives too")
+
+	# every 3 puzzles the step goes up
+	solve_here(play)
+	main.play_endless()
+	solve_here(play)
+	main.play_endless()
+	check(int(play.lv["step"]) == 1, "puzzle 4 is from step 2 (got %d)" % int(play.lv["step"]))
+	store.data["endless"]["done"] = 500
+	store.data["endless"]["lv"] = null
+	main.play_endless()
+	check(int(play.lv["step"]) == store.endless_steps.size() - 1, "far along, it stays at the hardest step")
+	check(typeof(play.lv["hints"][0][0]) == TYPE_INT, "hints are whole numbers after a save")
+
+	# the map card shows progress, and Start over goes back to puzzle 1 but keeps the best
+	main.close_dialog()
+	main.show_screen("levels")
+	var mt := texts(main._map_body)
+	check(mt.contains("Endless") and mt.contains("501"), "the map card shows the puzzle you're on (got %s)" % mt.substr(0, 200))
+	var best_before := int(store.data["endless"]["best"])
+	store.endless_restart()
+	check(store.endless_done() == 0 and best_before == 3 and int(store.data["endless"]["best"]) == best_before, "Start over resets the run but keeps the best")
+	main.play_endless()
+	check(int(play.lv["step"]) == 0, "after Start over it's step 1 again")
+	main.close_dialog()
+
+
 func _run() -> void:
 	await process_frame
 	var store = root.get_node("Store")
@@ -232,6 +315,8 @@ func _run() -> void:
 	var before: Array = play.rows_of()
 	play.do_hint()
 	check(play.rows_of() == before and play.hint_text == play.lv["nudge"], "first Hint after Restart is the nudge")
+
+	await _endless(store, main, play)
 
 	if kept != "":
 		var f := FileAccess.open(store.SAVE_PATH, FileAccess.WRITE)

@@ -3,6 +3,7 @@
     python tools/build.py              regenerate art and levels, then run all checks
     python tools/build.py --check      only run the checks (change nothing)
     python tools/build.py --play       ...and then open the game
+    python tools/build.py --endless    ...and regenerate the endless puzzles too (several minutes)
 
 Steps: draw the wild art and icons (wild_art.py), rebuild data/levels.json from the chapter plan
 (chapters.py), the Python rule tests, the one-answer check for every level, and the Godot rule test,
@@ -53,7 +54,7 @@ def run(name, cmd, timeout=600):
            or l.startswith("Leaked instance")]
     for l in bad[:15]:
         print("  ", l)
-    summary = [l for l in out if "failed" in l or "levels" in l or "wrote" in l or "chapters" in l or "differ" in l]
+    summary = [l for l in out if "failed" in l or "endless" in l or "levels" in l or "wrote" in l or "chapters" in l or "differ" in l]
     last = summary[-1] if summary else (out[-1] if out else "(no output)")
     print("  ", last.strip(), "" if p.returncode == 0 else "   <- exit %d" % p.returncode)
     return p.returncode == 0 and not any("SCRIPT ERROR" in l or "leaked at exit" in l for l in out)
@@ -87,8 +88,11 @@ def main():
     if not check_only:
         steps += [("draw wild art and icons", [py, os.path.join(TOOLS, "wild_art.py")]),
                   ("rebuild levels from the chapter plan", [py, os.path.join(TOOLS, "chapters.py")])]
+        if "--endless" in sys.argv:
+            steps.append(("regenerate the endless puzzles (slow)", [py, os.path.join(TOOLS, "endless.py")]))
     steps += [("python rule tests", [py, os.path.join(TOOLS, "test_rules.py")]),
-              ("every level has one answer", [py, os.path.join(TOOLS, "levelgen.py"), "check"])]
+              ("every level has one answer", [py, os.path.join(TOOLS, "levelgen.py"), "check"]),
+              ("every endless puzzle has one answer", [py, os.path.join(TOOLS, "endless.py"), "check"])]
     steps.append(("random boards for the agreement check", [py, os.path.join(TOOLS, "agree.py")]))
     godot = find_godot()
     if godot:

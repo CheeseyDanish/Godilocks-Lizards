@@ -25,6 +25,7 @@ var _map_scroll: ScrollContainer
 var _map_body: VBoxContainer
 var _map_prog: Label
 var _play_next: Button
+var _endless_btn: Button
 var _room_body: VBoxContainer
 var _room_prog: Label
 var _room_scroll: ScrollContainer
@@ -174,6 +175,13 @@ func play_level(id: String, keep: bool = true) -> void:
 	if not Store.data.get("seen_help", false):
 		Store.data["seen_help"] = true
 		Store.persist()
+
+
+# Endless mode: carry on with the puzzle in progress, or deal the next one.
+func play_endless() -> void:
+	if not Store.endless_unlocked():
+		return
+	play_level(Store.endless_current()["id"], true)
 
 
 func refresh() -> void:
@@ -338,7 +346,17 @@ func _build_map() -> Control:
 	_margins(pn, 24, 8, 24, 16)
 	_play_next = Art.big_button("Play")
 	_play_next.pressed.connect(func() -> void: play_level(Store.next_up()["id"]))
-	pn.add_child(_play_next)
+	_play_next.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	# Endless sits beside Play, so it's there wherever the map is scrolled to
+	_endless_btn = Art.big_button("Endless", Color("#7a68b0"), Color("#54467f"))
+	_endless_btn.pressed.connect(play_endless)
+	_endless_btn.custom_minimum_size.x = 200
+	_endless_btn.add_theme_font_size_override("font_size", 28)
+	var prow := HBoxContainer.new()
+	prow.add_theme_constant_override("separation", 10)
+	prow.add_child(_play_next)
+	prow.add_child(_endless_btn)
+	pn.add_child(prow)
 	v.add_child(pn)
 	return v
 
@@ -349,6 +367,9 @@ func _render_map() -> void:
 			t.kill()
 	_breathe = []
 	_clear(_map_body)
+	_endless_btn.visible = Store.endless_unlocked()
+	if not Store.endless_steps.is_empty():
+		_map_body.add_child(_endless_card())
 	var up := Store.next_up()
 	_map_prog.text = "%d / %d" % [Store.solved_count(), Store.levels.size()]
 	var xs := [26.0, 72.0, 28.0, 70.0]
@@ -471,6 +492,41 @@ func _render_map() -> void:
 			path.add_child(nl)
 	var n := Store.levels.find(up) + 1
 	_play_next.text = "Play again" if Store.is_solved_id(up["id"]) else "Play level %d" % n
+
+
+# The Endless card at the top of the map: locked until chapter 1 is done, then the puzzle you're on.
+func _endless_card() -> Control:
+	var m := MarginContainer.new()
+	_margins(m, 0, 14, 0, 0)
+	var card := Art.panel(Art.box(Color("#e4dcf5"), 18, 6, Color("#6b5a9a"), 12))
+	m.add_child(card)
+	var v := VBoxContainer.new()
+	v.add_theme_constant_override("separation", 6)
+	card.add_child(v)
+	v.add_child(Art.label("Endless", 22, Art.INK, true))
+	if not Store.endless_unlocked():
+		v.add_child(Art.bold("Puzzles that keep coming and slowly get harder. Finish %s to unlock." % Store.worlds[0], 13, Art.MUTED, true))
+		card.modulate = Color(1, 1, 1, 0.7)
+		return m
+	var best := int(Store.data["endless"]["best"])
+	var line := "Puzzle %d · %s" % [Store.endless_done() + 1, Store.endless_steps[Store.endless_step()]["name"]]
+	if best > 0:
+		line += " · best %d solved" % best
+	v.add_child(Art.bold(line, 14, Art.MUTED, true))
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 10)
+	var go := Art.big_button("Play endless" if Store.endless_done() == 0 else "Keep going", Art.GO, Art.GO2)
+	go.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	go.pressed.connect(play_endless)
+	row.add_child(go)
+	if Store.endless_done() > 0:
+		var again := Art.soft_button("Start over", true)
+		again.pressed.connect(func() -> void:
+			Store.endless_restart()
+			_render_map())
+		row.add_child(again)
+	v.add_child(row)
+	return m
 
 
 func _scroll_to_current() -> void:
@@ -1136,6 +1192,9 @@ func show_care(k: String) -> void:
 # ---------- win ----------
 
 func show_win(lv: Dictionary) -> void:
+	if lv.get("endless", false):
+		_show_endless_win(lv)
+		return
 	var before := Store.moved_in()
 	var first_time := not Store.is_solved_id(lv["id"])
 	Store.data["solved"][lv["id"]] = {"hints": int(lv.get("_hints", 0)), "at": Time.get_unix_time_from_system()}
@@ -1264,6 +1323,79 @@ func show_win(lv: Dictionary) -> void:
 	col.add_child(row)
 
 
+# Endless mode's win card: the puzzle count, a step-up note, and straight on to the next puzzle.
+func _show_endless_win(lv: Dictionary) -> void:
+	Store.endless_solved()
+	Sfx.win()
+	play.render()
+	var done := Store.endless_done()
+	var step_now := Store.endless_step()
+
+	_dim(0.78, false)
+	var col := VBoxContainer.new()
+	col.set_anchors_preset(Control.PRESET_FULL_RECT)
+	col.offset_left = 20
+	col.offset_right = -20
+	col.offset_top = 18
+	col.offset_bottom = -18
+	col.add_theme_constant_override("separation", 10)
+	overlay.add_child(col)
+	var ribbon := Art.panel(Art.box(Art.CORAL, 14, 6, Art.CORAL2, 14))
+	ribbon.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	var rm := MarginContainer.new()
+	_margins(rm, 12, 0, 12, 0)
+	ribbon.add_child(rm)
+	rm.add_child(Art.label("Everyone’s comfy!", 30, Color.WHITE, true))
+	col.add_child(ribbon)
+
+	var fam := HBoxContainer.new()
+	fam.alignment = BoxContainer.ALIGNMENT_CENTER
+	var seen := {}
+	var cs: String = lv["critters"]
+	for i in cs.length():
+		if not seen.has(cs[i]):
+			seen[cs[i]] = true
+			fam.add_child(Art.picture(Art.critter(cs[i], "happy", 256), 92))
+	col.add_child(fam)
+
+	var card := Art.panel(Art.box(Art.CREAM, 26, 0, Color.TRANSPARENT, 16))
+	col.add_child(card)
+	var cv := VBoxContainer.new()
+	cv.add_theme_constant_override("separation", 6)
+	card.add_child(cv)
+	var small := Art.bold(("Endless · %s" % lv["name"]).to_upper(), 12, Art.MUTED)
+	small.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	cv.add_child(small)
+	var title := Art.label("%d solved" % done, 26, Art.INK, true, true)
+	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	cv.add_child(title)
+	if done >= int(Store.data["endless"]["best"]) and done > 1:
+		var b := Art.bold("Your best run yet!", 14, Art.WOOD2)
+		b.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		cv.add_child(b)
+	if step_now > int(lv["step"]):
+		cv.add_child(_movein(null, "Step up: %s" % Store.endless_steps[step_now]["name"], "The next puzzles are a little harder."))
+
+	var spacer := Control.new()
+	spacer.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	col.add_child(spacer)
+	var auto_go: bool = Store.data.get("auto", true)
+	var secs := 3 + (1 if step_now > int(lv["step"]) else 0)
+	var nb := Art.big_button("Next puzzle in %d…" % secs if auto_go else "Next puzzle", Art.GO, Art.GO2)
+	nb.pressed.connect(play_endless)
+	col.add_child(nb)
+	if auto_go:
+		_adv_btn = nb
+		_adv_left = secs
+		_adv_next = {"id": "endless"}
+		_adv_timer.start()
+	var mb := Art.soft_button("Back to the map", false, true)
+	mb.pressed.connect(func() -> void:
+		close_dialog()
+		show_screen("levels"))
+	col.add_child(mb)
+
+
 func _movein(tex: Texture2D, head: String, sub: String) -> PanelContainer:
 	var p := Art.panel(Art.box(Color("#e3f2dc"), 16, 0, Color.TRANSPARENT, 8))
 	var row := HBoxContainer.new()
@@ -1287,4 +1419,4 @@ func _adv_tick() -> void:
 		if _adv_next != null and overlay.visible:
 			play_level(_adv_next["id"], false)
 		return
-	_adv_btn.text = "Next level in %d…" % _adv_left
+	_adv_btn.text = ("Next puzzle in %d…" if _adv_next is Dictionary and _adv_next.get("id") == "endless" else "Next level in %d…") % _adv_left

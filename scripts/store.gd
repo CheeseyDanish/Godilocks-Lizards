@@ -11,6 +11,8 @@ var levels: Array = []
 var by_id := {}
 var roster := {}
 var data := {}
+var endless_steps: Array = []   # endless mode: steps of puzzles, easiest first
+var endless_per_step := 3       # puzzles solved before the next step
 
 
 func _ready() -> void:
@@ -40,14 +42,18 @@ func _load_data() -> void:
         worlds.append(String(ch["name"]))
     levels = []
     for l in lv["levels"]:
-        var d: Dictionary = l
-        d["world"] = int(d["world"])
-        var hints: Array = []
-        for h in d.get("hints", []):
-            hints.append([int(h[0]), int(h[1]), int(h[2]), String(h[3]) if h.size() > 3 else ""])
-        d["hints"] = hints
+        var d := _tidy(l)
         levels.append(d)
         by_id[d["id"]] = d
+    endless_steps = []
+    if FileAccess.file_exists("res://data/endless.json") or ResourceLoader.exists("res://data/endless.json"):
+        var en: Dictionary = _read_json("res://data/endless.json")
+        endless_per_step = int(en.get("per_step", 3))
+        for st in en["steps"]:
+            var ls: Array = []
+            for l in st["levels"]:
+                ls.append(_tidy(l))
+            endless_steps.append({"name": String(st["name"]), "levels": ls})
     roster = {}
     for k in cr.keys():
         var c: Dictionary = cr[k]
@@ -64,10 +70,24 @@ func _load_data() -> void:
         roster[k] = c
 
 
+# Numbers read from JSON come back as floats: make the level's whole numbers whole again.
+func _tidy(l: Dictionary) -> Dictionary:
+    var d: Dictionary = l
+    d["world"] = int(d.get("world", -1))
+    if d.has("step"):
+        d["step"] = int(d["step"])
+    var hints: Array = []
+    for h in d.get("hints", []):
+        hints.append([int(h[0]), int(h[1]), int(h[2]), String(h[3]) if h.size() > 3 else ""])
+    d["hints"] = hints
+    return d
+
+
 func blank() -> Dictionary:
     return {
         "v": 2, "solved": {}, "boards": {}, "cur": levels[0]["id"], "faces": "live",
         "sound": true, "seen_help": false, "time": "auto", "auto": true, "hints_used": 0,
+        "endless": {"done": 0, "best": 0, "recent": [], "lv": null},
     }
 
 
@@ -82,6 +102,11 @@ func _load_save() -> void:
     if s is Dictionary and int(s.get("v", 0)) == 2:
         for k in s.keys():
             data[k] = s[k]
+    if not data["endless"] is Dictionary or not data["endless"].has("done"):
+        data["endless"] = blank()["endless"]
+    by_id.erase("endless")
+    if data["endless"]["lv"] is Dictionary:
+        by_id["endless"] = _tidy(data["endless"]["lv"])
     # forget levels that no longer exist
     for id in data["solved"].keys():
         if not by_id.has(id):
@@ -105,6 +130,7 @@ func wipe() -> void:
     for k in keep.keys():
         data[k] = keep[k]
     data["seen_help"] = true
+    by_id.erase("endless")
     persist()
 
 
@@ -182,3 +208,74 @@ func roster_order() -> Array:
     for t in tmp:
         out.append(t[2])
     return out
+
+
+# ---------- endless mode ----------
+
+func endless_unlocked() -> bool:
+    if endless_steps.is_empty():
+        return false
+    for l in world_levels(0):
+        if not is_solved_id(l["id"]):
+            return false
+    return true
+
+
+func endless_done() -> int:
+    return int(data["endless"]["done"])
+
+
+func endless_step() -> int:
+    return mini(floori(float(endless_done()) / endless_per_step), endless_steps.size() - 1)
+
+
+# The puzzle in progress, or a fresh one from the current step.
+func endless_current() -> Dictionary:
+    if by_id.has("endless") and data["endless"]["lv"] is Dictionary:
+        return by_id["endless"]
+    return endless_new()
+
+
+func endless_new() -> Dictionary:
+    var e: Dictionary = data["endless"]
+    var si := endless_step()
+    var pool: Array = endless_steps[si]["levels"]
+    var recent: Array = e["recent"]
+    var fresh: Array = []
+    for l in pool:
+        if not recent.has(l["id"]):
+            fresh.append(l)
+    if fresh.is_empty():
+        fresh = pool
+    var src: Dictionary = fresh[randi() % fresh.size()]
+    var lv: Dictionary = src.duplicate(true)
+    lv["from"] = src["id"]
+    lv["id"] = "endless"
+    lv["endless"] = true
+    lv["name"] = "Puzzle %d" % (endless_done() + 1)
+    recent.append(src["id"])
+    while recent.size() > 12:
+        recent.pop_front()
+    e["lv"] = lv
+    data["boards"].erase("endless")
+    by_id["endless"] = lv
+    persist()
+    return lv
+
+
+# A puzzle was solved: count it, and deal the next one.
+func endless_solved() -> void:
+    var e: Dictionary = data["endless"]
+    e["done"] = endless_done() + 1
+    e["best"] = maxi(int(e["best"]), endless_done())
+    e["lv"] = null
+    data["boards"].erase("endless")
+    endless_new()
+
+
+func endless_restart() -> void:
+    data["endless"]["done"] = 0
+    data["endless"]["lv"] = null
+    data["boards"].erase("endless")
+    by_id.erase("endless")
+    persist()

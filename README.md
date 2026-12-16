@@ -20,6 +20,10 @@ A cozy critter logic puzzle. Opens in Godot 4.2 or newer; tested in Godot 4.2.2 
 - The River bank chapter: Specs the spectacled caiman, the first big animal. It's two tiles long (tap
   to place it, tap its head to turn it), counts heat, light and water around its whole body, lives
   alone, and hunts frogs and lizards at dusk. Wild only: caimans aren't pets.
+- Endless mode: the card at the top of the map, unlocked once the first chapter is done. Puzzles keep
+  coming, and every 3 solved the difficulty steps up, through 7 steps from one animal on a small board to
+  four animals on a 5x5 board at any time of day. Any animal can turn up, met or not. Endless puzzles don't
+  count towards chapters or move animals into the room. "Start over" goes back to puzzle 1 and keeps your best.
 - Numbered tiles: in `levels.json` a big animal's tiles share a letter and number, so `J1J1` is one
   caiman lying across and a second caiman would be `J2`. One-tile animals and pieces stay one letter.
 - Neighbour rules follow the care research. Each critter has its own home on a shelf, and the eight
@@ -46,6 +50,8 @@ A cozy critter logic puzzle. Opens in Godot 4.2 or newer; tested in Godot 4.2.2 
   its star critter, and an optional room decoration; each level has a `tip`.
 - `tools/levelgen.py`: the rules in Python, a solver, a hint writer and a level finder.
   `python tools/levelgen.py check` confirms every level has exactly one answer and its hints reach it.
+- `tools/endless.py`: writes the endless puzzles to `data/endless.json` (seeded, several minutes:
+  `python tools/build.py --endless`); `python tools/endless.py check` confirms each has one answer.
 - `tools/chapters.py`: the chapter plan. Change it and run it to rebuild `data/levels.json`.
 - `tools/wild_art.py`: draws the wild animals (Dot, Velvet and Specs), the dusk, night and predator
   icons, and the cold night rock into `scripts/art_wild.gd`.
@@ -61,9 +67,9 @@ fails at once instead of hanging a test. One at a time, from this folder, with G
 - `python tools/agree.py` writes 3,000 random boards (some with caimans) and
   `godot --headless -s res://tests/agree_test.gd` checks the game's rules agree with Python's on every one.
 - `godot --headless -s res://tests/play_test.gd` checks the comfy counter, the nudge after Restart, tapping a
-  critter, and placing, turning, erasing and hinting a caiman.
+  critter, placing, turning, erasing and hinting a caiman, and endless mode (unlocking, stepping up, saving).
 - `godot --headless -s res://tests/leak_test.gd` plays every level, screen and dialog five times and checks nothing piles up in memory.
-- `godot --headless -s res://tests/run_tests.gd` checks that every level has exactly one answer.
+- `godot --headless -s res://tests/run_tests.gd` checks that every level and endless puzzle has exactly one answer.
 - `godot --headless -s res://tests/smoke_test.gd` opens the game, solves every level with hints,
   and opens every screen and dialog. It puts your own saved progress back afterwards.
 

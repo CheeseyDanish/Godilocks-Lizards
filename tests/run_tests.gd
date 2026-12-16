@@ -9,7 +9,15 @@ func _initialize() -> void:
     var lv = JSON.parse_string(FileAccess.get_file_as_string("res://data/levels.json"))
     var roster: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("res://data/critters.json"))
     var fails := 0
-    for l in lv["levels"]:
+    var all: Array = lv["levels"].duplicate()
+    # endless mode's puzzles get the same checks
+    if FileAccess.file_exists("res://data/endless.json"):
+        var en = JSON.parse_string(FileAccess.get_file_as_string("res://data/endless.json"))
+        for st in en["steps"]:
+            for l in st["levels"]:
+                l["name"] = "endless " + String(st["name"])
+                all.append(l)
+    for l in all:
         var move: bool = l.get("mode", "") == "move"
         var t: String = l.get("time", "day")
         var sols: Array = Rules.solve_move(l["rows"], l["tokens"], roster, 2, t) if move else Rules.solve(l["rows"], l["tokens"], roster, 2, t)
@@ -30,5 +38,5 @@ func _initialize() -> void:
         else:
             fails += 1
             print("FAIL  ", l["id"], "  ", ", ".join(PackedStringArray(problems)))
-    print("%d levels checked, %d failed" % [lv["levels"].size(), fails])
+    print("%d levels checked, %d failed" % [all.size(), fails])
     quit(1 if fails > 0 else 0)

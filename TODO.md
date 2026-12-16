@@ -1,5 +1,11 @@
 # Warm Spot to-do
 
+## Done (2026-12-16): endless mode
+
+Design: [docs/superpowers/specs/2026-12-16-endless-design.md](docs/superpowers/specs/2026-12-16-endless-design.md).
+Seven steps of pre-made, checked puzzles (`tools/endless.py` -> `data/endless.json`), a card on the map,
+and a win card that steps up every 3 puzzles.
+
 ## Done (2026-12-16): Specs the caiman, the first big animal
 
 Design: [docs/superpowers/specs/2026-12-16-caiman-design.md](docs/superpowers/specs/2026-12-16-caiman-design.md),

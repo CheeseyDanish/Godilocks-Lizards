@@ -310,7 +310,8 @@ func _happy_set() -> Dictionary:
 
 func start_level(id: String, keep: bool = true) -> void:
     lv = Store.by_id.get(id, Store.levels[0])
-    Store.data["cur"] = lv["id"]
+    if not lv.get("endless", false):
+        Store.data["cur"] = lv["id"]
     base = Rules.grid_from_rows(lv["rows"])
     sol_g = Rules.grid_from_rows(lv["solution"]) if lv.has("solution") else []
     var saved = Store.data["boards"].get(lv["id"], null) if keep else null
@@ -426,7 +427,9 @@ func _turn(r: int, c: int) -> bool:
 
 
 func after(pop = null) -> void:
-    Store.data["boards"][lv["id"]] = rows_of()
+    # a finished endless puzzle left on screen isn't the one in progress: don't save over it
+    if not lv.get("endless", false) or Store.by_id.get("endless") == lv:
+        Store.data["boards"][lv["id"]] = rows_of()
     Store.persist()
     var now := _happy_set()
     var fresh: Array = []
@@ -537,11 +540,14 @@ func win() -> void:
 func render(pop = null, fresh: Array = []) -> void:
     if lv.is_empty():
         return
-    var wl := Store.world_levels(lv["world"])
-    var idx := wl.find(lv) + 1
     _name.text = lv["name"]
     var when: String = {"dusk": " · dusk", "night": " · night"}.get(time(), "")
-    _sub.text = ("%s · %d of %d%s%s" % [Store.worlds[lv["world"]], idx, wl.size(), when, " · solved" if Store.is_solved_id(lv["id"]) else ""]).to_upper()
+    if lv.get("endless", false):
+        _sub.text = ("Endless · %s · %s%s" % [lv["name"], Store.endless_steps[int(lv["step"])]["name"], when]).to_upper()
+    else:
+        var wl := Store.world_levels(lv["world"])
+        var idx := wl.find(lv) + 1
+        _sub.text = ("%s · %d of %d%s%s" % [Store.worlds[lv["world"]], idx, wl.size(), when, " · solved" if Store.is_solved_id(lv["id"]) else ""]).to_upper()
 
     if sel_crit != null and not Store.roster.has(kind_at(sel_crit.x, sel_crit.y)):
         sel_crit = null
@@ -603,12 +609,15 @@ func _render_pieces(s: Dictionary, done: bool, state: String) -> void:
     _clear(_pieces)
     _piece_buttons = {}
     if done:
-        var nx = Store.next_of(lv)
-        var b := Art.big_button("Next level" if nx != null else "Back to the map", Art.GO, Art.GO2)
+        var endless: bool = lv.get("endless", false)
+        var nx = null if endless else Store.next_of(lv)
+        var b := Art.big_button("Next puzzle" if endless else "Next level" if nx != null else "Back to the map", Art.GO, Art.GO2)
         b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
         b.size_flags_vertical = Control.SIZE_SHRINK_CENTER
         b.pressed.connect(func() -> void:
-            if nx != null:
+            if endless:
+                main.play_endless()
+            elif nx != null:
                 main.play_level(nx["id"], false)
             else:
                 main.show_screen("levels"))
