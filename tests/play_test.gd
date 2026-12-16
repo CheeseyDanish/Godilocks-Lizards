@@ -92,6 +92,27 @@ func _run() -> void:
 	check(pip.contains("Keep it away from") and pip.contains("Smithsonian") and pip.contains("VCA"), "Pip's card cites the sources for who would eat it")
 	main.close_dialog()
 
+	# Specs the caiman: art for every mood, and a sourced, wild care card. Until his chapter is in the
+	# game he isn't listed, so the test adds him for these checks and takes him out again.
+	var raw: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("res://data/critters.json"))
+	var had_j: bool = store.roster.has("J")
+	if not had_j:
+		store.roster["J"] = raw["J"]
+		store.roster["J"]["world"] = int(raw["J"]["world"])
+		store.roster["J"]["tiles"] = int(raw["J"]["tiles"])
+	var art = root.get_node("Art")
+	for m in ["happy", "wait", "sad", "sleep"]:
+		check(art.has("J_" + m), "Specs has a %s picture" % m)
+	main.show_care("J")
+	var specs: String = texts(main.overlay)
+	check(specs.contains("Spectacled caiman") and specs.contains("Animal Diversity Web") and specs.contains("A wild animal, not a pet") and specs.contains("Big"),
+		"Specs's care card: animal, source, wild note and size")
+	main.show_care("M")
+	check(texts(main.overlay).contains("Specs"), "Dot's card says to keep it away from Specs")
+	main.close_dialog()
+	if not had_j:
+		store.roster.erase("J")
+
 	# Restart brings the nudge back
 	main.play_level("sol-1", false)
 	play.do_hint()
