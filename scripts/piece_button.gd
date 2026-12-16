@@ -74,8 +74,7 @@ func _draw() -> void:
     else:
         draw_style_box(Art.box(Color(0.69, 0.478, 0.29, a), 20, 5, Color(0.49, 0.322, 0.196, a)), rect)
     if tex:
-        var s := 46.0
-        draw_texture_rect(tex, Rect2(rect.get_center().x - s / 2.0, rect.position.y + 6.0, s, s), false, Color(1, 1, 1, a))
+        draw_texture_rect(tex, tex_rect(tex, rect), false, Color(1, 1, 1, a))
     var col := Art.INK if selected else Color(Art.CREAM, a)
     var font: Font = Art.font_bold
     var fs := 12
@@ -91,3 +90,12 @@ func _draw() -> void:
         var txt := str(count)
         var nw := font.get_string_size(txt, HORIZONTAL_ALIGNMENT_LEFT, -1, 14).x
         draw_string(font, Vector2(c.x - nw / 2.0, c.y + 5.0), txt, HORIZONTAL_ALIGNMENT_LEFT, -1, 14, Color.WHITE)
+
+
+# Where the picture goes: fitted into a box 46 high and up to 72 wide near the top, keeping its shape
+# (a square picture is 46 by 46; Specs, who is 2:1, gets the extra width).
+func tex_rect(tex: Texture2D, rect: Rect2) -> Rect2:
+    var box := 46.0
+    var ts := tex.get_size()
+    var sz := ts * minf(box / ts.y, minf(72.0, rect.size.x - 12.0) / ts.x)
+    return Rect2(rect.get_center().x - sz.x / 2.0, rect.position.y + 6.0 + (box - sz.y) / 2.0, sz.x, sz.y)

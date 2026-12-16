@@ -623,12 +623,17 @@ func _render_room() -> void:
 	_room_body.add_child(_wild_card(have, p))
 
 
-# The wild friends live in the rainforest, not in the room: they get a window onto their burrow instead.
+# The wild animals live in the rainforest, not in the room: the small ones get a window onto their
+# burrow, and a big one (Specs the caiman) its own river bank, away from the frog it would eat.
 func _wild_card(have: Dictionary, p: String) -> Control:
-	var wild: Array = []
+	var burrowers: Array = []
+	var bankers: Array = []
 	for k in Store.roster_order():
-		if Store.is_wild(k):
-			wild.append(k)
+		if Store.is_wild(k) and have.has(k):
+			if int(Store.roster[k].get("tiles", 1)) > 1:
+				bankers.append(k)
+			else:
+				burrowers.append(k)
 	var m := MarginContainer.new()
 	_margins(m, 0, 18, 0, 0)
 	var sky := {"day": Color("#cfe6b8"), "dusk": Color("#c9b98a"), "night": Color("#1f3326")}
@@ -639,53 +644,75 @@ func _wild_card(have: Dictionary, p: String) -> Control:
 	card.add_child(v)
 	var ink := Color("#f3e8d0") if p == "night" else Art.INK
 	v.add_child(Art.label("Out in the wild", 22, ink, true))
-	var any := false
-	for k in wild:
-		if have.has(k):
-			any = true
-	if not any:
-		v.add_child(Art.bold("Finish the other chapters to meet two animals that never live in a room.", 13, Color(ink, 0.8), true))
+	if burrowers.is_empty() and bankers.is_empty():
+		v.add_child(Art.bold("Finish the other chapters to meet the animals that never live in a room.", 13, Color(ink, 0.8), true))
 		card.modulate.a = 0.6
 		return m
-	v.add_child(Art.bold("Wild animals stay in the Peruvian rainforest, so they get no terrarium. Here's a peek into their burrow.", 13, Color(ink, 0.8), true))
-	# a burrow cut into the forest floor, with whoever has moved in
-	var burrow := Control.new()
-	burrow.custom_minimum_size = Vector2(0, 130)
-	v.add_child(burrow)
-	burrow.draw.connect(func() -> void:
-		var w := burrow.size.x
-		burrow.draw_rect(Rect2(0, 0, w, 40), Color("#4f8a37"))
-		for i in 9:
-			var x := w * (0.05 + i * 0.11)
-			burrow.draw_circle(Vector2(x, 38), 10.0, Color("#3c6b3a"))
-		burrow.draw_rect(Rect2(0, 40, w, 90), Color("#6b4a2c"))
-		burrow.draw_circle(Vector2(w * 0.5, 96), 52.0, Color("#3a2716"))
-		burrow.draw_rect(Rect2(w * 0.5 - 52, 96, 104, 34), Color("#3a2716")))
+	v.add_child(Art.bold("Wild animals stay in the Amazon rainforest in Peru, so they get no terrarium.", 13, Color(ink, 0.8), true))
+	if not burrowers.is_empty():
+		v.add_child(Art.bold("A peek into their burrow:", 13, Color(ink, 0.8), true))
+		# a burrow cut into the forest floor, with whoever has moved in
+		var burrow := Control.new()
+		burrow.custom_minimum_size = Vector2(0, 130)
+		v.add_child(burrow)
+		burrow.draw.connect(func() -> void:
+			var w := burrow.size.x
+			burrow.draw_rect(Rect2(0, 0, w, 40), Color("#4f8a37"))
+			for i in 9:
+				var x := w * (0.05 + i * 0.11)
+				burrow.draw_circle(Vector2(x, 38), 10.0, Color("#3c6b3a"))
+			burrow.draw_rect(Rect2(0, 40, w, 90), Color("#6b4a2c"))
+			burrow.draw_circle(Vector2(w * 0.5, 96), 52.0, Color("#3a2716"))
+			burrow.draw_rect(Rect2(w * 0.5 - 52, 96, 104, 34), Color("#3a2716")))
+		burrow.add_child(_wild_row(burrowers, p, 74, 52))
+		v.add_child(Art.bold(_wild_names(burrowers) + ". Tap one for its card.", 13, ink, true))
+	if not bankers.is_empty():
+		v.add_child(Art.bold("Down on the river, well away from the burrow:", 13, Color(ink, 0.8), true))
+		# a muddy bank above a river, with the big animals basking on it
+		var bank := Control.new()
+		bank.custom_minimum_size = Vector2(0, 110)
+		v.add_child(bank)
+		bank.draw.connect(func() -> void:
+			var w := bank.size.x
+			bank.draw_rect(Rect2(0, 0, w, 24), Color("#4f8a37"))
+			bank.draw_rect(Rect2(0, 24, w, 46), Color("#8a6a3e"))
+			bank.draw_rect(Rect2(0, 70, w, 40), Color("#3f7f8c"))
+			for i in 6:
+				var x := w * (0.08 + i * 0.17)
+				bank.draw_line(Vector2(x, 88), Vector2(x + 26, 88), Color("#7fb8c0"), 2.0))
+		bank.add_child(_wild_row(bankers, p, 74, 14, 2.0))
+		v.add_child(Art.bold(_wild_names(bankers) + " basks on the bank. Tap for its card.", 13, ink, true))
+	return m
+
+
+# A centred row of wild animals (happy if awake now, else asleep) that open their care cards.
+func _wild_row(ks: Array, p: String, h: float, top: float, aspect: float = 1.0) -> Control:
 	var row := HBoxContainer.new()
 	row.alignment = BoxContainer.ALIGNMENT_CENTER
 	row.add_theme_constant_override("separation", 0)
 	row.set_anchors_preset(Control.PRESET_FULL_RECT)
-	row.offset_top = 52
-	burrow.add_child(row)
-	for k in wild:
-		if not have.has(k):
-			continue
+	row.offset_top = top
+	for k in ks:
 		var up := awake(Store.roster[k], p)
 		var b := Button.new()
-		b.custom_minimum_size = Vector2(74, 74)
+		b.custom_minimum_size = Vector2(h * aspect, h)
 		b.focus_mode = Control.FOCUS_NONE
-		var pic := Art.picture(Art.critter(k, "happy" if up else "sleep", 192), 74)
+		var pic := Art.picture(Art.critter(k, "happy" if up else "sleep", 256), h * aspect)
+		pic.custom_minimum_size = Vector2(h * aspect, h)
 		pic.set_anchors_preset(Control.PRESET_FULL_RECT)
 		pic.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		b.add_child(pic)
-		b.pressed.connect(func() -> void: show_care(k))
+		var key: String = k
+		b.pressed.connect(func() -> void: show_care(key))
 		row.add_child(b)
+	return row
+
+
+func _wild_names(ks: Array) -> String:
 	var names: Array = []
-	for k in wild:
-		if have.has(k):
-			names.append(Store.roster[k]["name"] + " the " + String(Store.roster[k]["animal"]).to_lower())
-	v.add_child(Art.bold(" and ".join(PackedStringArray(names)) + ". Tap one for its card.", 13, ink, true))
-	return m
+	for k in ks:
+		names.append(Store.roster[k]["name"] + " the " + String(Store.roster[k]["animal"]).to_lower())
+	return " and ".join(PackedStringArray(names))
 
 
 func _enclosure(k: String, s: float, in_: bool, p: String, frog_n: int, ink: Color) -> Control:

@@ -127,6 +127,8 @@ func _run() -> void:
 			"solution": ["#WP.", "J1...", "J1RWW"], "hints": [[1, 0, 1, "Only spot."]], "nudge": "Look left.", "critters": "J"},
 		{"id": "t-caiman2", "world": 13, "name": "Two caimans", "mode": "move", "wild": true, "rows": ["....", "....", "...."], "tokens": "JJ",
 			"solution": ["....", "....", "...."], "hints": [], "nudge": "", "critters": "J"},
+		{"id": "t-frogs", "world": 13, "name": "Two frogs", "mode": "move", "wild": true, "rows": ["....", "....", "...."], "tokens": "MM",
+			"solution": ["....", "....", "...."], "hints": [], "nudge": "", "critters": "M"},
 		{"id": "t-caiman3", "world": 13, "name": "Pinned caiman", "wild": true, "rows": ["J1J1.", "..."], "tokens": "RRRW",
 			"solution": ["J1J1R", "RRW"], "hints": [], "nudge": "", "critters": "J"},
 	]
@@ -192,6 +194,29 @@ func _run() -> void:
 	play.sel = "R"
 	play.tap(1, 0)
 	check(play.supply().get("R", 0) == 2, "pieces still count one per tile (got %s)" % [play.supply()])
+
+	# the tray button keeps a picture's shape: Specs is twice as wide as tall, not squashed square
+	main.play_level("rb-1", false)
+	var tray_j = play._piece_buttons["J"]
+	var tr: Rect2 = tray_j.tex_rect(root.get_node("Art").critter("J", "wait", 128), Rect2(0, 0, 90, 90))
+	check(is_equal_approx(tr.size.x, tr.size.y * 2.0), "the tray shows Specs at his own shape (got %s)" % [tr.size])
+	var tr_r: Rect2 = tray_j.tex_rect(root.get_node("Art").piece("R", 128), Rect2(0, 0, 90, 90))
+	check(is_equal_approx(tr_r.size.x, 46.0) and is_equal_approx(tr_r.size.y, 46.0), "a square picture stays 46 by 46 (got %s)" % [tr_r.size])
+
+	# erasing one frog leaves another frog picked
+	main.play_level("t-frogs", false)
+	play.sel = "M"
+	play.tap(0, 0)
+	play.tap(0, 3)
+	play.sel = "erase"
+	play.tap(0, 0)
+	check(play.sel_crit == Vector2i(0, 3), "erasing one frog keeps the other one picked (got %s)" % [play.sel_crit])
+
+	# out in the wild: Specs basks on the river bank, not in the frog's burrow
+	var wild_card: Control = main._wild_card({"A": true, "M": true, "J": true}, "day")
+	var wt := texts(wild_card)
+	check(wt.contains("river") and not wt.contains("and Specs"), "the wild card keeps Specs out of the burrow (got %s)" % wt)
+	wild_card.free()
 
 	for t in tests:
 		store.levels.erase(t)

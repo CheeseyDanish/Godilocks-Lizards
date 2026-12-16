@@ -389,7 +389,8 @@ func tap(r: int, c: int) -> void:
     show_tip = false
     if placed != null and Store.roster.has(sel):
         sel_crit = placed
-    elif sel_crit != null and Store.roster.has(Rules.kind(cur)) and body_has(before, cur, sel_crit):
+    elif sel_crit != null and Store.roster.has(cur_k) and (body_has(before, cur, sel_crit) if is_big(cur) else sel_crit == Vector2i(r, c)):
+        # the picked animal was the one taken off (one-tile animals of a kind share a letter, so go by tile)
         sel_crit = null
     if is_move() and sel == "erase" and Store.roster.has(cur_k):
         sel = cur_k

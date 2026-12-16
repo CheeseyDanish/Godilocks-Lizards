@@ -23,7 +23,7 @@ func _initialize() -> void:
         if not solved:
             problems.append("stored answer is not solved by the rules")
         for h in l["hints"]:
-            if String(l["solution"][int(h[0])])[int(h[1])] == ".":
+            if g[int(h[0])][int(h[1])] == ".":
                 problems.append("hint points at an empty tile")
         if problems.is_empty():
             print("ok    ", l["id"], "  ", l["name"])
