@@ -1,0 +1,62 @@
+# Play-screen behaviour: the comfy counter, the nudge after Restart, and tapping a critter.
+# Run from the project folder:  godot --headless -s res://tests/play_test.gd
+extends SceneTree
+
+var fails := 0
+
+
+func _initialize() -> void:
+	_run.call_deferred()
+
+
+func check(ok: bool, what: String) -> void:
+	print("ok    " if ok else "FAIL  ", what)
+	if not ok:
+		fails += 1
+
+
+func _run() -> void:
+	await process_frame
+	var store = root.get_node("Store")
+	var kept := FileAccess.get_file_as_string(store.SAVE_PATH) if FileAccess.file_exists(store.SAVE_PATH) else ""
+	store.data = store.blank()
+	store.data["seen_help"] = true
+	store.data["auto"] = false
+	var main = load("res://main.tscn").instantiate()
+	root.add_child(main)
+	await process_frame
+	var play = main.play
+
+	# pinned sleepers don't count toward a move-in's comfy counter
+	main.play_level("ns-1", false)
+	check(play._comfy.text == "0 of 1 comfy", "ns-1 starts at 0 of 1 comfy (got %s)" % play._comfy.text)
+	play.sel = "X"
+	play.tap(1, 2)
+	check(play._comfy.text == "1 of 1 comfy", "ns-1 solved reads 1 of 1 comfy (got %s)" % play._comfy.text)
+	main.close_dialog()
+
+	# a tap on a critter shows its card even while a status message is up
+	main.play_level("ns-1", false)
+	play.show_tip = false
+	play.render()
+	check(play.ibox_shows == "text", "ns-1 opens with a message")
+	play.tap(0, 3)
+	check(play.ibox_shows == "card", "tapping sleeping Biscuit shows its card")
+
+	# Restart brings the nudge back
+	main.play_level("sol-1", false)
+	play.do_hint()
+	play.do_hint()
+	play.do_reset()
+	var before: Array = play.rows_of()
+	play.do_hint()
+	check(play.rows_of() == before and play.hint_text == play.lv["nudge"], "first Hint after Restart is the nudge")
+
+	if kept != "":
+		var f := FileAccess.open(store.SAVE_PATH, FileAccess.WRITE)
+		f.store_string(kept)
+		f.close()
+	else:
+		DirAccess.remove_absolute(store.SAVE_PATH)
+	print("%d failed" % fails)
+	quit(1 if fails > 0 else 0)
