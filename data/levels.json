@@ -74,6 +74,12 @@
    "idea": "In the rainforest, a tiny frog lives with a tarantula",
    "star": "A",
    "wild": true
+  },
+  {
+   "name": "River bank",
+   "idea": "A caiman takes up two tiles, and hunts at dusk",
+   "star": "J",
+   "wild": true
   }
  ],
  "levels": [
@@ -3014,6 +3020,240 @@
      3,
      3,
      "Look at Velvet on its own: it needs to be warm and shady, with a frog nearby. Every way that works around Velvet puts a rock here."
+    ]
+   ]
+  },
+  {
+   "id": "rb-1",
+   "world": 14,
+   "name": "Specs moves in",
+   "mode": "move",
+   "rows": [
+    "R.#.",
+    "W...",
+    ".R#W"
+   ],
+   "tokens": "J",
+   "tip": "Specs the spectacled caiman is two tiles long and wants it warm and sunny, with water nearby. Tap to lay it across; tap its head again to turn it.",
+   "nudge": "Try each open tile both ways: across and up and down.",
+   "catch": "Up and down in the second column, two rocks and one water add up to warm, and no plant shades it.",
+   "wild": true,
+   "solution": [
+    "RJ1#.",
+    "WJ1..",
+    ".R#W"
+   ],
+   "critters": "J",
+   "hints": [
+    [
+     0,
+     1,
+     1,
+     "This is the only spot where Specs is warm and sunny, with water nearby, lying up and down."
+    ]
+   ]
+  },
+  {
+   "id": "rb-2",
+   "world": 14,
+   "name": "Water at one end",
+   "mode": "move",
+   "rows": [
+    ".WRRP",
+    "RW...",
+    "...#."
+   ],
+   "tokens": "J",
+   "tip": "Specs counts the tiles around its whole body: rocks along both sides add up, and water by either end is enough.",
+   "nudge": "Count the rocks and water along both of its tiles together.",
+   "catch": "Under the two rocks, the water by its head cools it to warm, and it's close enough for a soak.",
+   "wild": true,
+   "solution": [
+    ".WRRP",
+    "RWJ1J1.",
+    "...#."
+   ],
+   "critters": "J",
+   "hints": [
+    [
+     1,
+     2,
+     1,
+     "This is the only spot where Specs is warm and sunny, with water nearby, lying across."
+    ]
+   ]
+  },
+  {
+   "id": "rb-3",
+   "world": 14,
+   "name": "A loner",
+   "mode": "move",
+   "rows": [
+    "RRR.W",
+    ".WPP.",
+    "..MAR",
+    "RRPP."
+   ],
+   "tokens": "J",
+   "tip": "Specs lives alone: no other animal may be in the tiles around it. And Dot the frog is on its menu.",
+   "nudge": "Find the warm, sunny spots first, then check who is next door.",
+   "catch": "Lying across the third row is warm and sunny too, but it puts Specs right beside Dot. Up and down in the left column keeps them apart.",
+   "wild": true,
+   "solution": [
+    "RRR.W",
+    "J1WPP.",
+    "J1.MAR",
+    "RRPP."
+   ],
+   "critters": "JMA",
+   "hints": [
+    [
+     1,
+     0,
+     1,
+     "Specs's other spots are right beside an animal it would eat, which leaves this one, lying up and down."
+    ]
+   ]
+  },
+  {
+   "id": "rb-4",
+   "world": 14,
+   "name": "Good neighbours",
+   "rows": [
+    "J1J1RW.",
+    ".RRPR",
+    "..AMP",
+    "RW..W"
+   ],
+   "tokens": "PPPPPW",
+   "tip": "Specs, Dot and Velvet share this riverbank. Make all three comfy.",
+   "nudge": "Start with Specs: count the rocks already touching it.",
+   "catch": "Two rocks would make Specs too hot, so water goes beside it, and plants shade Dot and Velvet.",
+   "wild": true,
+   "solution": [
+    "J1J1RWP",
+    "WRRPR",
+    "PPAMP",
+    "RWPPW"
+   ],
+   "critters": "JAM",
+   "hints": [
+    [
+     1,
+     0,
+     1,
+     "Look at Specs on its own: it needs to be warm and sunny, with water nearby. Every way that works around Specs puts water here."
+    ],
+    [
+     2,
+     1,
+     1,
+     "Look at Velvet on its own: it needs to be warm and shady, with a frog nearby. Every way that works around Velvet puts a plant here."
+    ],
+    [
+     3,
+     2,
+     1,
+     "Look at Velvet on its own: it needs to be warm and shady, with a frog nearby. Every way that works around Velvet puts a plant here."
+    ],
+    [
+     3,
+     3,
+     1,
+     "Look at Velvet on its own: it needs to be warm and shady, with a frog nearby. Every way that works around Velvet puts a plant here."
+    ],
+    [
+     0,
+     4,
+     2,
+     "You have 2 plants left and only 2 tiles where one won't upset a critter, so this is a plant."
+    ],
+    [
+     2,
+     0,
+     2,
+     "You have 1 plant left and only 1 tile where it won't upset a critter, so this is a plant."
+    ]
+   ]
+  },
+  {
+   "id": "rb-5",
+   "world": 14,
+   "name": "Sleeping beside a hunter",
+   "mode": "move",
+   "time": "dusk",
+   "rows": [
+    "WPRWR",
+    "J1J1R#W",
+    "R.#.."
+   ],
+   "tokens": "AMM",
+   "tip": "At dusk Specs wakes up to hunt while Dot and Velvet sleep. Sleepers aren't company, but a sleeping frog still can't be next to a hunter.",
+   "nudge": "Which sleeper is safe beside Specs?",
+   "catch": "Caimans don't eat tarantulas, so Velvet sleeps right beside Specs, and the frogs sleep at the far end.",
+   "wild": true,
+   "solution": [
+    "WPRWR",
+    "J1J1R#W",
+    "RA#MM"
+   ],
+   "critters": "JAMM",
+   "hints": [
+    [
+     2,
+     3,
+     1,
+     "Dot's other spots are right beside an animal that would eat it, which leaves this one."
+    ],
+    [
+     2,
+     4,
+     1,
+     "Dot's other spots are right beside an animal that would eat it, which leaves this one."
+    ],
+    [
+     2,
+     1,
+     2,
+     "Velvet is asleep, so it's happy anywhere, and this is the only spot left."
+    ]
+   ]
+  },
+  {
+   "id": "rb-6",
+   "world": 14,
+   "name": "Two caimans",
+   "mode": "move",
+   "rows": [
+    "W##W",
+    "..WW",
+    "..R.",
+    ".#R."
+   ],
+   "tokens": "JJ",
+   "tip": "Caimans keep apart too: neither may be in the tiles around the other.",
+   "nudge": "Find every warm, sunny spot with water nearby.",
+   "catch": "There are just two: one lying across and one up and down, and they're far enough apart.",
+   "wild": true,
+   "solution": [
+    "W##W",
+    "..WW",
+    "J1J1RJ2",
+    ".#RJ2"
+   ],
+   "critters": "JJ",
+   "hints": [
+    [
+     2,
+     0,
+     1,
+     "There are exactly 2 spots where Specs is warm and sunny, with water nearby, so one goes in each, lying across."
+    ],
+    [
+     2,
+     3,
+     1,
+     "There are exactly 2 spots where Specs is warm and sunny, with water nearby, so one goes in each, lying up and down."
     ]
    ]
   }

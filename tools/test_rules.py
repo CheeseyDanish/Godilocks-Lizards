@@ -71,7 +71,10 @@ def test_labels_read_write():
     assert L.grid(["J1J1.R"]) == [["J1", "J1", ".", "R"]]
     assert L.rows_of(L.grid(["#.J10J10"])) == ["#.J10J10"]
     for lv in L.load_levels()["levels"]:
-        assert L.grid(lv["rows"]) == [list(r) for r in lv["rows"]], lv["id"]
+        # levels without numbers read one character per tile, as before; every level reads back unchanged
+        if not any(ch.isdigit() for r in lv["rows"] for ch in r):
+            assert L.grid(lv["rows"]) == [list(r) for r in lv["rows"]], lv["id"]
+        assert L.rows_of(L.grid(lv["rows"])) == lv["rows"] and not L.label_errors(lv["rows"]), lv["id"]
 
 
 def test_body_and_rings():
@@ -154,6 +157,24 @@ def test_random_move_with_caiman():
     for rows, sol, hints in got:
         assert L.solve_move(rows, "J", 2) == [sol]
         assert sum(t == "J1" for row in L.grid(sol) for t in row) == 2, sol
+
+
+
+def test_fill_hints_with_pinned_caiman():
+    # the fill hint writer reasons from each pinned animal by its kind, so a caiman's "J1" tiles work
+    lv = {"id": "t", "rows": ["J1J1RW.", ".RRPR", "..AMP", "RW..W"], "tokens": "PPPPPW", "time": "day", "wild": True}
+    sol, hints = L.fill_hints(lv)
+    assert sol == ["J1J1RWP", "WRRPR", "PPAMP", "RWPPW"], sol
+    assert any("Specs" in h[3] for h in hints), hints
+
+
+
+def test_sleeper_hint_wording():
+    # a sleeper isn't placed for its needs: the hint says it's the last spot left
+    sol, hints = L.move_hints({"id": "t", "rows": ["WPRWR", "J1J1R#W", "R.#.."], "tokens": "AMM", "time": "dusk"})
+    texts = [h[3] for h in hints]
+    assert "Velvet is asleep, so it's happy anywhere, and this is the only spot left." in texts, texts
+    assert not any("only spot where Velvet" in t for t in texts), texts
 
 
 if __name__ == "__main__":

@@ -1,5 +1,20 @@
 # Warm Spot to-do
 
+## Done (2026-12-16): Specs the caiman, the first big animal
+
+Design: [docs/superpowers/specs/2026-12-16-caiman-design.md](docs/superpowers/specs/2026-12-16-caiman-design.md),
+plan: [docs/superpowers/plans/2026-12-16-caiman.md](docs/superpowers/plans/2026-12-16-caiman.md).
+
+- Specs the spectacled caiman: wild only, two tiles long, a big predator that hunts at dusk, with its own
+  River bank chapter (six levels) after Wild friends.
+- Numbered tiles: a big animal's tiles share a letter and number (`J1 J1`, a second caiman is `J2 J2`),
+  so every existing level reads exactly as before.
+- Heat, light, water and neighbours count around the whole body; the solvers and hint writers place it
+  lying across or up and down; on the board you tap to place it and tap its head to turn it.
+- `tools/agree.py` and `tests/agree_test.gd` check the Python and game rules give the same answer on
+  3,000 random boards; the build parses every script first, so a script error fails fast instead of hanging.
+- Still open: crocodiles and alligators (3 tiles?) and big pieces, below.
+
 ## Done (2026-12-15): spoiler-free tips, neighbours, dusk and night
 
 Design: [docs/superpowers/specs/2026-12-15-night-and-neighbours-design.md](docs/superpowers/specs/2026-12-15-night-and-neighbours-design.md),
@@ -18,26 +33,6 @@ Follow-up polish (2026-12-16), from the final review:
 
 ## Ideas
 
-### Big animals that take up several tiles
-
-A caiman, alligator or crocodile that covers more than one tile (for example 2x1, or 3x1 for a big
-crocodile).
-
-- Fits best in **Wild friends** (or its own wild chapter), not as a pet. Crocodilians aren't suitable
-  pets, so the game should show them in the wild only. Check this against a source before building,
-  in line with the "accurate, and no animal mistreated" rule.
-- Candidate: the spectacled caiman (South America, so it could share the rainforest setting with Dot
-  and Velvet). Check its real habits: basking, water, and what it eats.
-- It would be the game's first **Predator: big**, eating small and medium animals. Predator sizes now
-  exist (`size`, `eats`, `prey`, `spares` in `data/critters.json`), so this is a data entry plus art. Every small animal
-  would need to stay clear of it.
-- Rules to work out:
-  - Its "sides" become every tile touching its body, so heat and shade add up along its whole length.
-  - It needs water, and probably a pond tile, with part of its body in or beside the water.
-  - Move-in levels need a way to place and rotate a long piece.
-- Engine work: the board, the solver (`scripts/rules.gd` and `tools/levelgen.py`), the hint writer and
-  the drawing all assume one critter per tile today.
-
 ### Big pieces you can place
 
 Pieces that cover more than one tile, like:
@@ -46,8 +41,9 @@ Pieces that cover more than one tile, like:
 - a **long log** or **rock slab** (2x1) that warms both tiles' neighbours,
 - a **plant clump** that shades a wider area.
 
-These need the same multi-tile support as big animals, plus a way to rotate them in the tray, so it
-makes sense to build both together.
+The board, solvers, hint writer and drawing already handle 2-tile animals (numbered tiles, turning,
+whole-body status) since the caiman, so big pieces can reuse that: a piece would take a number like
+an animal does, and the tray would need a way to turn it.
 
 ### Feeding the terrarium animals
 

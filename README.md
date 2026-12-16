@@ -3,12 +3,13 @@
 A cozy critter logic puzzle. Opens in Godot 4.2 or newer; tested in Godot 4.2.2 and 4.8.
 
 ## Open it
-1. Unzip `warm-spot-godot.zip` anywhere on your computer.
-2. In the Godot project manager, choose **Import**, pick `project.godot` in the unzipped folder, then **Import & Edit**.
+1. Clone the repository: `git clone https://github.com/CheeseyDanish/Godilocks-Lizards.git`
+   (or download it from GitHub as a zip and unzip it).
+2. In the Godot project manager, choose **Import**, pick `project.godot` in that folder, then **Import & Edit**.
 3. Press **F5** (or the Play button, top right) to run it. The window is phone shaped.
 
 ## What's in it
-- 48 levels in 14 chapters, one per animal plus a Night shift chapter. Each chapter opens with a move-in level that
+- 54 levels in 15 chapters, one per animal plus a Night shift chapter. Each chapter opens with a move-in level that
   introduces its animal, then puzzles built around what makes that animal different
   (Ember the leopard gecko can't take much heat, Pretzel the python soaks but must stay warm, and so on).
   Every new idea gets a tip of one or two sentences on the level where it first matters. Tips state
@@ -16,6 +17,11 @@ A cozy critter logic puzzle. Opens in Godot 4.2 or newer; tested in Godot 4.2.2 
 - 12 pet critters plus the Wild friends chapter: Dot the dotted humming frog and Velvet the tarantula,
   who share burrows in the Peruvian rainforest. They need each other close by, live on a forest-floor
   board, and appear in the room as a peek into their burrow rather than a terrarium.
+- The River bank chapter: Specs the spectacled caiman, the first big animal. It's two tiles long (tap
+  to place it, tap its head to turn it), counts heat, light and water around its whole body, lives
+  alone, and hunts frogs and lizards at dusk. Wild only: caimans aren't pets.
+- Numbered tiles: in `levels.json` a big animal's tiles share a letter and number, so `J1J1` is one
+  caiman lying across and a second caiman would be `J2`. One-tile animals and pieces stay one letter.
 - Neighbour rules follow the care research. Each critter has its own home on a shelf, and the eight
   tiles around it are the homes it can see: most animals live alone, red-foot tortoises may share with
   their own kind, tree frogs need other frogs, and the wild pair need each other.
@@ -41,17 +47,21 @@ A cozy critter logic puzzle. Opens in Godot 4.2 or newer; tested in Godot 4.2.2 
 - `tools/levelgen.py`: the rules in Python, a solver, a hint writer and a level finder.
   `python tools/levelgen.py check` confirms every level has exactly one answer and its hints reach it.
 - `tools/chapters.py`: the chapter plan. Change it and run it to rebuild `data/levels.json`.
-- `tools/wild_art.py`: draws the two wild friends, the dusk, night and predator icons, and the cold
-  night rock into `scripts/art_wild.gd`.
+- `tools/wild_art.py`: draws the wild animals (Dot, Velvet and Specs), the dusk, night and predator
+  icons, and the cold night rock into `scripts/art_wild.gd`.
 - `tools/build.py`: rebuilds everything generated and runs every check below in one go
   (`--check` to only check, `--play` to open the game afterwards).
 - `fonts/`: Fredoka and Nunito, free under the SIL Open Font License (see `fonts/OFL.txt`).
 
 ## Checks
-`python tools/build.py` runs all of these. One at a time, from this folder, with Godot on your PATH:
+`python tools/build.py` runs all of these, after parsing every script on its own so a script error
+fails at once instead of hanging a test. One at a time, from this folder, with Godot on your PATH:
 - `python tools/test_rules.py` checks the dusk, night and predator rules in Python;
   `godot --headless -s res://tests/rules_test.gd` checks the same cases in the game.
-- `godot --headless -s res://tests/play_test.gd` checks the comfy counter, the nudge after Restart and tapping a critter.
+- `python tools/agree.py` writes 3,000 random boards (some with caimans) and
+  `godot --headless -s res://tests/agree_test.gd` checks the game's rules agree with Python's on every one.
+- `godot --headless -s res://tests/play_test.gd` checks the comfy counter, the nudge after Restart, tapping a
+  critter, and placing, turning, erasing and hinting a caiman.
 - `godot --headless -s res://tests/leak_test.gd` plays every level, screen and dialog five times and checks nothing piles up in memory.
 - `godot --headless -s res://tests/run_tests.gd` checks that every level has exactly one answer.
 - `godot --headless -s res://tests/smoke_test.gd` opens the game, solves every level with hints,

@@ -53,13 +53,18 @@ func caiman_cases() -> void:
 	var levels: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("res://data/levels.json"))
 	var same := true
 	for lv in levels["levels"]:
+		# levels without numbers read one character per tile, as before; every level reads back unchanged
 		for row in lv["rows"]:
 			var old: Array = []
+			var numbered := false
 			for i in String(row).length():
 				old.append(String(row)[i])
-			if Rules.grid_from_rows([row])[0] != old:
+				numbered = numbered or String(row)[i].is_valid_int()
+			if not numbered and Rules.grid_from_rows([row])[0] != old:
 				same = false
-	check(same, "every existing level reads as before")
+		if Rules.rows_from_grid(Rules.grid_from_rows(lv["rows"])) != lv["rows"] or not Rules.label_errors(lv["rows"], roster).is_empty():
+			same = false
+	check(same, "every level reads as before and writes back unchanged")
 	g = Rules.grid_from_rows(["....", "RJ1J1.", "W..."])
 	check(Rules.kind("J1") == "J" and Rules.kind("R") == "R", "kind of a labelled tile")
 	check(Rules.body(g, 1, 2, roster) == [Vector2i(1, 1), Vector2i(1, 2)], "a caiman's body is both tiles")

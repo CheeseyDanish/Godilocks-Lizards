@@ -555,7 +555,7 @@ def fill_hints(level):
         # 1. one critter on its own
         for cr in crits:
             cells = open_around(cr)
-            k = g[cr[0]][cr[1]]
+            k = kind(g[cr[0]][cr[1]])
             if not cells or not has_needs(k):
                 continue
             found, n = enum(cells, [cr])
@@ -593,7 +593,7 @@ def fill_hints(level):
                 continue
             cells = ca + [q for q in cb if q not in ca]
             found, n = enum(cells, [a, b])
-            ka, kb = g[a[0]][a[1]], g[b[0]][b[1]]
+            ka, kb = kind(g[a[0]][a[1]]), kind(g[b[0]][b[1]])
             if ka == kb:
                 who = "The two %s" % ("frogs" if ROSTER[ka]["type"] == "frog" else name(ka) + "s")
             else:
@@ -719,7 +719,11 @@ def move_hints(level):
             n = len(cand)
             for cells in cand:
                 way = lying(cells)
-                if len(terr) == n:
+                if len(terr) == n and not has_needs(k):
+                    # a sleeper is happy anywhere: it goes where there's room
+                    text = ("%s is %s, and this is the only spot left%s." % (name(k), wants(k), way)) if n == 1 else \
+                        "%s is %s, and there are exactly %d spots left, so one goes in each%s." % (name(k), wants(k), n, way)
+                elif len(terr) == n:
                     text = ("This is the only spot where %s is %s%s." % (name(k), wants(k), way)) if n == 1 else \
                         "There are exactly %d spots where %s is %s, so one goes in each%s." % (n, name(k), wants(k), way)
                 else:
