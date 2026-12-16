@@ -406,5 +406,36 @@
   "spares": "M",
   "diet": "Hunts frogs and lizards at night, but never its humming frog lodger.",
   "diet_src": "Live Science, 2019: tropical spiders that eat vertebrates"
+ },
+ "J": {
+  "name": "Specs",
+  "animal": "Spectacled caiman",
+  "tiles": 2,
+  "heat": "Warm",
+  "light": "Sun",
+  "soaker": true,
+  "social": "solo",
+  "likes": "",
+  "must": "",
+  "active": "dusk",
+  "basking": "Basks on mudflats and riverbanks by day, often half in the water",
+  "type": "caiman",
+  "wild": true,
+  "home": {
+   "label": "Wild: rivers and swamps of the Amazon, including Peru",
+   "w": 160,
+   "h": 60,
+   "open": true
+  },
+  "needs": "Warm and sunny, with water along its body, and no other animal close by.",
+  "fact": "Hunts from dusk into the night. Caimans sort themselves by size: the biggest is in charge.",
+  "source": "Animal Diversity Web, \"Caiman crocodilus\"; Drews (1990), Herpetological Journal",
+  "world": 14,
+  "size": "big",
+  "eats": "medium",
+  "prey": "frog lizard chameleon gecko crested skink cornsnake",
+  "spares": "",
+  "diet": "Eats snails, crabs and fish, plus frogs, reptiles, birds and mammals; young ones eat mostly insects.",
+  "diet_src": "Animal Diversity Web, \"Caiman crocodilus\"; Wikipedia, \"Spectacled caiman\""
  }
 }

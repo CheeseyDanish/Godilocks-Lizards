@@ -266,12 +266,9 @@ def build():
                 l["wild"] = True
             sol, hints = (L.move_hints if mode == "move" else L.fill_hints)(l)
             l["solution"] = sol
-            l["critters"] = "".join(x for row in sol for x in row if x in L.ROSTER)
+            l["critters"] = L.critters_of(sol)
             l["hints"] = hints
             levels.append(l)
-    for l in levels:
-        if l["world"] == len(CHAPTERS) - 1:
-            l["wild"] = True
     L.save_levels({"worlds": worlds, "levels": levels})
     print(len(worlds), "chapters,", len(levels), "levels")
 

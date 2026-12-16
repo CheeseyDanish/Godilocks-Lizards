@@ -67,6 +67,59 @@ def test_ruled_out_wording():
                      "crowded by the critters already here, which leaves this one."), mixed
 
 
+def test_labels_read_write():
+    assert L.grid(["J1J1.R"]) == [["J1", "J1", ".", "R"]]
+    assert L.rows_of(L.grid(["#.J10J10"])) == ["#.J10J10"]
+    for lv in L.load_levels()["levels"]:
+        assert L.grid(lv["rows"]) == [list(r) for r in lv["rows"]], lv["id"]
+
+
+def test_body_and_rings():
+    g = L.grid(["....", "RJ1J1.", "W..."])
+    assert L.kind("J1") == "J" and L.kind("R") == "R"
+    assert L.body(g, 1, 2) == [(1, 1), (1, 2)]
+    assert len(L.ring8(g, L.body(g, 1, 1))) == 10
+    assert len(L.ring4(g, L.body(g, 1, 1))) == 6
+    assert L.critter_cells(g) == [(1, 1)]
+
+
+def test_caiman_status_whole_body():
+    g = L.grid(["W...", "RJ1J1.", "...."])        # rock on a side, water on a corner
+    a, b = L.status(g, 1, 1, "day"), L.status(g, 1, 2, "day")
+    assert a == b and a["heat"] == "Warm" and a["soak_ok"] and a["light_ok"] and a["ok"], a
+    g = L.grid(["....", "RJ1J1.", "..W."])        # water on a side cancels the rock
+    assert L.status(g, 1, 1, "day")["heat"] == "Mild"
+
+
+def test_neighbours_count_caiman_once():
+    g = L.grid([".M..", "RJ1J1.", "W..."])
+    assert L.animals_in(g, L.ring8(g, [(0, 1)])) == ["J1"]
+
+
+def test_dusk_hunter():
+    g = L.grid(["MA..", "RJ1J1.", "W..."])
+    assert L.status(g, 1, 1, "dusk")["ok"]                 # sleepers aren't company
+    assert not L.status(g, 0, 0, "dusk")["safe_ok"]        # Dot asleep in its reach
+    assert L.status(g, 0, 1, "dusk")["safe_ok"]            # Velvet isn't prey
+    assert not L.status(g, 0, 0, "day")["ok"]              # by day the loner rule already fails
+
+
+def test_caiman_prey():
+    for k in "MFGXSDVC":
+        assert L.is_prey(L.ROSTER["J"], L.ROSTER[k], k), k
+    for k in "AYTLKH":
+        assert not L.is_prey(L.ROSTER["J"], L.ROSTER[k], k), k
+
+
+def test_label_errors():
+    assert L.label_errors(["J1J1", "J2J2"]) == []
+    assert L.label_errors(["J1..", "J1.."]) == []
+    assert L.label_errors(["D1.."]) != []          # digits after a one-tile animal
+    assert L.label_errors(["J1.J1"]) != []         # not touching
+    assert L.label_errors(["J1J1J1"]) != []        # three tiles
+    assert L.label_errors(["J..."]) != []          # a big animal without a number
+
+
 if __name__ == "__main__":
     fails = 0
     for n, f in list(globals().items()):

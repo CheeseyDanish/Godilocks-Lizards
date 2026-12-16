@@ -12,6 +12,7 @@ and any critter letter from data/critters.json.
 """
 import itertools
 import json
+import re
 import os
 import random
 import sys
@@ -96,13 +97,14 @@ def is_prey(pred, prey, letter):
 
 
 def status(g, r, c, time=None):
+    """Status of the animal on (r, c), counted around its whole body (one tile for most animals)."""
     time = time or TIME
-    h, w = len(g), len(g[0])
-    me = g[r][c]
+    me = kind(g[r][c])
     crit = ROSTER[me]
-    n4 = [g[a][b] for a, b in nb4(h, w, r, c)]
-    n8 = [g[a][b] for a, b in nb8(h, w, r, c)]
-    up = [x for x in n8 if x in ROSTER and awake(ROSTER[x], time)]
+    cells = body(g, r, c)
+    n4 = [g[a][b] for a, b in ring4(g, cells)]
+    n8 = [g[a][b] for a, b in ring8(g, cells)]
+    up = [kind(x) for x in animals_in(g, ring8(g, cells)) if awake(ROSTER[kind(x)], time)]
     safe = not any(is_prey(ROSTER[x], crit, me) for x in up)
     if not awake(crit, time):
         s = {"heat": "", "light": "", "heat_ok": True, "light_ok": True, "soak_ok": True,
@@ -125,8 +127,103 @@ def status(g, r, c, time=None):
     return s
 
 
+# A tile is a letter (or "#", ".") followed by any digits: "J1" is tile 1 of the caiman kind "J".
+# Today's one-letter rows read exactly as before.
+TILE = re.compile(r"[A-Za-z#.][0-9]*|.")
+
+
 def grid(rows):
-    return [list(r) for r in rows]
+    return [TILE.findall(r) for r in rows]
+
+
+def kind(t):
+    """The animal (or piece) a tile holds: "J1" -> "J"."""
+    return t[:1]
+
+
+def tiles_of(k):
+    return ROSTER[k].get("tiles", 1) if k in ROSTER else 1
+
+
+def body(g, r, c):
+    """Every tile of the animal on (r, c), in reading order. One tile unless it is a big animal."""
+    t = g[r][c]
+    if tiles_of(kind(t)) == 1 or t == kind(t):
+        return [(r, c)]
+    return [(a, b) for a in range(len(g)) for b in range(len(g[0])) if g[a][b] == t]
+
+
+def _ring(g, cells, nb):
+    h, w = len(g), len(g[0])
+    inside = set(cells)
+    out = []
+    for r, c in cells:
+        for p in nb(h, w, r, c):
+            if p not in inside and p not in out:
+                out.append(p)
+    return sorted(out)
+
+
+def ring4(g, cells):
+    """The tiles touching a side of any of these cells (the cells themselves left out)."""
+    return _ring(g, cells, nb4)
+
+
+def ring8(g, cells):
+    """The tiles around these cells, corners included (the cells themselves left out)."""
+    return _ring(g, cells, nb8)
+
+
+def animals_in(g, cells):
+    """The distinct animals on these cells: a caiman's two tiles count once."""
+    out = []
+    for a, b in cells:
+        t = g[a][b]
+        if kind(t) in ROSTER and t not in out:
+            out.append(t)
+    return out
+
+
+def around8(g, r, c):
+    """The tiles around the whole animal on (r, c)."""
+    return ring8(g, body(g, r, c))
+
+
+def critters_of(rows):
+    """One letter per animal on these rows, in reading order: "MMA" for two frogs and a tarantula."""
+    g = grid(rows)
+    return "".join(kind(g[r][c]) for r, c in critter_cells(g))
+
+
+def label_errors(rows):
+    """Problems with numbered tiles: only big animals carry numbers, and each number marks exactly
+    as many tiles as the animal has, in one straight touching line."""
+    g = grid(rows)
+    errs = []
+    seen = {}
+    for r, line in enumerate(g):
+        for c, t in enumerate(line):
+            k = kind(t)
+            if k not in ROSTER:
+                if t != k:
+                    errs.append("%s at %d,%d: only animals carry numbers" % (t, r, c))
+                continue
+            if tiles_of(k) == 1:
+                if t != k:
+                    errs.append("%s at %d,%d: %s takes one tile, so it has no number" % (t, r, c, k))
+            elif t == k:
+                errs.append("%s at %d,%d: a big animal needs a number, like %s1" % (t, r, c, k))
+            else:
+                seen.setdefault(t, []).append((r, c))
+    for t, cells in seen.items():
+        n = tiles_of(kind(t))
+        rows_ = {a for a, _ in cells}
+        cols_ = {b for _, b in cells}
+        line = (len(rows_) == 1 and max(cols_) - min(cols_) == n - 1) or \
+               (len(cols_) == 1 and max(rows_) - min(rows_) == n - 1)
+        if len(cells) != n or not line:
+            errs.append("%s: needs %d tiles in a straight touching line, has %s" % (t, n, cells))
+    return errs
 
 
 def rows_of(g):
@@ -134,7 +231,16 @@ def rows_of(g):
 
 
 def critter_cells(g):
-    return [(r, c) for r in range(len(g)) for c in range(len(g[0])) if g[r][c] in ROSTER]
+    """One cell per animal: its first tile in reading order."""
+    out, seen = [], set()
+    for r in range(len(g)):
+        for c in range(len(g[0])):
+            t = g[r][c]
+            if kind(t) in ROSTER and t not in seen:
+                if tiles_of(kind(t)) > 1 and t != kind(t):
+                    seen.add(t)
+                out.append((r, c))
+    return out
 
 
 def is_solved(g):
@@ -149,8 +255,8 @@ def _check_plan(g, empty):
     order = {p: i for i, p in enumerate(empty)}
     plan = {}
     for r, c in critter_cells(g):
-        m = order.get((r, c), -1)
-        for p in nb8(h, w, r, c):
+        m = max([order.get(q, -1) for q in body(g, r, c)])
+        for p in around8(g, r, c):
             if p in order:
                 m = max(m, order[p])
         plan.setdefault(m, []).append((r, c))
@@ -322,6 +428,7 @@ def fill_hints(level):
     if len(sols) != 1:
         raise ValueError("%s has %d answers" % (level.get("id"), len(sols)))
     sol = sols[0]
+    sg = grid(sol)
     g = grid(rows)
     h, w = len(g), len(g[0])
     rem = Counter(tokens)
@@ -339,7 +446,7 @@ def fill_hints(level):
         rem[k] -= 1
         del dom[p]
         hints.append([p[0], p[1], rnd[0], text])
-        assert sol[p[0]][p[1]] == k, (level.get("id"), p, k)
+        assert sg[p[0]][p[1]] == k, (level.get("id"), p, k)
 
     def enum(cells, critters_to_check):
         """All assignments of `cells` from their domains, within supply, that keep the given critters comfy."""
@@ -351,7 +458,7 @@ def fill_hints(level):
         idx = {p: i for i, p in enumerate(cells)}
         for cr in critters_to_check:
             m = -1
-            for q in nb8(h, w, *cr):
+            for q in around8(g, *cr):
                 if q in idx:
                     m = max(m, idx[q])
             last.setdefault(m, []).append(cr)
@@ -379,7 +486,7 @@ def fill_hints(level):
         return found, n[0]
 
     def open_around(cr):
-        return [q for q in nb8(h, w, *cr) if q in dom]
+        return [q for q in around8(g, *cr) if q in dom]
 
     def narrow(p, keep, text):
         """Shrink a tile's options; settle it if one is left. Returns True if anything changed."""
@@ -496,6 +603,7 @@ def move_hints(level):
     if len(sols) != 1:
         raise ValueError("%s has %d answers" % (level.get("id"), len(sols)))
     sol = sols[0]
+    sg = grid(sol)
     g = grid(rows)
     h, w = len(g), len(g[0])
     left = Counter(tokens)
@@ -522,10 +630,8 @@ def move_hints(level):
         crit = ROSTER[k]
         me_up = awake(crit, TIME)
         ok, why = True, ""
-        for a, b in nb8(h, w, *p):
-            x = g[a][b]
-            if x not in ROSTER:
-                continue
+        for t in animals_in(g, around8(g, *p)):
+            x = kind(t)
             xc = ROSTER[x]
             x_up = awake(xc, TIME)
             if me_up and is_prey(crit, xc, x):
@@ -562,7 +668,7 @@ def move_hints(level):
                     text = ruled_out_text(name(k), whys[k])
                 hints.append([p[0], p[1], rnd, text])
             for p in cand:
-                assert sol[p[0]][p[1]] == k, (level.get("id"), k, p)
+                assert sg[p[0]][p[1]] == k, (level.get("id"), k, p)
                 g[p[0]][p[1]] = k
                 left[k] -= 1
             progress = True
@@ -583,7 +689,7 @@ def move_hints(level):
             if len(good) != left[k]:
                 continue
             for p in good:
-                assert sol[p[0]][p[1]] == k, (level.get("id"), k, p)
+                assert sg[p[0]][p[1]] == k, (level.get("id"), k, p)
                 g[p[0]][p[1]] = k
                 left[k] -= 1
                 if ROSTER[k].get("must"):
@@ -705,9 +811,15 @@ def cmd_check():
         ok = len(sols) == 1 and sols[0] == l["solution"] and bool(l.get("tip")) and bool(l.get("nudge"))
         # the hints, played in order, must reach the answer
         g = grid(l["rows"])
+        sg = grid(l["solution"])
         for r, c, _, _ in l.get("hints", []):
-            g[r][c] = l["solution"][r][c]
+            for a, b in body(sg, r, c):
+                g[a][b] = sg[a][b]
         hints_ok = rows_of(g) == l["solution"]
+        errs = label_errors(l["rows"]) + label_errors(l["solution"])
+        for e in errs:
+            print("      label:", e)
+        ok = ok and not errs
         if not ok or not hints_ok:
             bad += 1
         print("%-5s %-8s %-28s %s%s" % ("ok" if ok and hints_ok else "FAIL", l["id"], l["name"], len(sols),
@@ -727,8 +839,7 @@ def cmd_hints(ids):
             sol, hints = fill_hints(l)
         l["solution"] = sol
         l["hints"] = hints
-        crit = "".join(sol[r][c] for r in range(len(sol)) for c in range(len(sol[0])) if sol[r][c] in ROSTER)
-        l["critters"] = crit
+        l["critters"] = critters_of(sol)
         print(l["id"], "rounds/hardest", depth(hints))
     save_levels(d)
 
