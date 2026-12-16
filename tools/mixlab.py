@@ -31,6 +31,8 @@ def is_animal(v):
 
 
 class Puzzle:
+    rec = False
+
     def __init__(self, rows, tokens, time="day", fill_all=True):
         self.time = time or "day"
         self.g = L.grid(rows)
@@ -97,9 +99,10 @@ class Puzzle:
             dom = {p: set(v for v in self.supply if self.supply[v] > 0) for p in self.open}
             g = [row[:] for row in self.g]
             hardest, rounds = 0, 0
-            self.last = dom
+            self.rec, self.why, self.hints, self.done = True, {}, [], set()
             while not self._settled(g, dom):
                 rounds += 1
+                self.round = rounds
                 step = self._propagate(g, dom)
                 if step is None:
                     return 0, rounds          # contradiction: shouldn't happen on a good puzzle
@@ -117,6 +120,47 @@ class Puzzle:
             self.answer = [r.replace(EMPTY, ".") for r in L.rows_of(g)]
             return max(hardest, 1), rounds
 
+    def _who(self, g, boom):
+        """Who runs out of comfy options in a contradiction: animal letters, or [] if it isn't clear."""
+        if not boom:
+            return []
+        if boom[0] == "count":
+            return [boom[1]] if is_animal(boom[1]) else []
+        q = boom[1]
+        return sorted(set(g[a][b] for a, b in self.block[q] if is_animal(g[a][b])))
+
+    # ---- hints in words: why the tile p holds v, from the last thing that narrowed it
+    def say(self, g, p, v):
+        why = self.why.get(p)
+        it = thing(v)
+        if why and why[0] == "count":
+            n = why[2]
+            if n == 1:
+                return "You have 1 %s left and only 1 tile where it fits without upsetting anyone, so this is %s." % (one(v), it)
+            return "You have %d %s left and exactly %d tiles where they fit without upsetting anyone, so this is %s." % (n, many(v), n, it)
+        if why and why[0] == "none":
+            return "All the %s are already placed, so this tile isn't %s. That leaves %s." % (many(why[1]), thing(why[1]), it)
+        if why and why[0] == "if":
+            who = why[2]
+            if who:
+                return "Suppose this were %s and follow it through: %s would end up with no comfy spot. So it's %s." % (thing(why[1]), names(who), it)
+            return "Suppose this were %s and follow it through: you'd run out of %s before every tile is filled. So it's %s." % (thing(why[1]), "room", it)
+        if why and why[0] == "scan":
+            q, gone = why[1], why[2]
+            k = g[q[0]][q[1]]
+            if q != p and is_animal(k):
+                if L.has_needs(k):
+                    return "Look at %s: it needs to be %s. Every way that works around %s puts %s here." % (L.name(k), L.wants(k), L.name(k), it)
+                return "Look at %s: it's %s. Every way that works around %s puts %s here." % (L.name(k), L.wants(k), L.name(k), it)
+            beasts = sorted(x for x in gone if is_animal(x))
+            if q == p and beasts:
+                who = names(beasts)
+                return "%s can't be comfy on this tile, whatever goes around %s. That leaves %s." % (who, "it" if len(beasts) == 1 else "them", it)
+            near = sorted(set(g[a][b] for a, b in self.block[p] if (a, b) != p and is_animal(g[a][b])))
+            if near:
+                return "Put anything else here and %s can't be comfy, whatever fills the tiles nearby. So it's %s." % (names(near), it)
+        return "Nothing else fits here without upsetting someone, so it's %s." % it
+
     def _settled(self, g, dom):
         return all(len(d) == 1 for d in dom.values())
 
@@ -124,6 +168,9 @@ class Puzzle:
         for p, d in dom.items():
             if len(d) == 1:
                 g[p[0]][p[1]] = next(iter(d))
+                if self.rec and p not in self.done:
+                    self.done.add(p)
+                    self.hints.append([p[0], p[1], self.round, self.say(g, p, next(iter(d)))])
 
     def _propagate(self, g, dom):
         """Scans until nothing changes, then counts. Returns the hardest step used (0 if nothing changed),
@@ -176,8 +223,11 @@ class Puzzle:
                     g[p[0]][p[1]] = "."
             for p in cells:
                 if not seen[p]:
+                    self.boom = ("block", q)
                     return None
                 if seen[p] < dom[p]:
+                    if self.rec:
+                        self.why[p] = ("scan", q, dom[p] - seen[p])
                     dom[p] = seen[p]
                     changed = True
             self._commit(g, dom)
@@ -198,18 +248,24 @@ class Puzzle:
             free = self.supply[v] - settled[v]
             homes = [p for p, d in dom.items() if len(d) > 1 and v in d]
             if free < 0:
+                self.boom = ("count", v)
                 return None
             if free == 0 and homes:
                 for p in homes:
+                    if self.rec:
+                        self.why[p] = ("none", v)
                     dom[p] = dom[p] - {v}
                     if not dom[p]:
                         return None
                 changed = True
             elif free > 0 and len(homes) == free:
                 for p in homes:
+                    if self.rec:
+                        self.why[p] = ("count", v, free)
                     dom[p] = {v}
                 changed = True
             elif free > len(homes):
+                self.boom = ("count", v)
                 return None
         if changed:
             self._commit(g, dom)
@@ -224,11 +280,37 @@ class Puzzle:
                 g2 = [row[:] for row in g]
                 d2 = {k: set(s) for k, s in dom.items()}
                 d2[p] = {v}
-                if self._propagate(g2, d2) is None:
+                self.rec = False
+                self.boom = None
+                broke = self._propagate(g2, d2) is None
+                self.rec = True
+                if broke:
+                    self.why[p] = ("if", v, self._who(g2, self.boom))
                     dom[p] = dom[p] - {v}
                     self._commit(g, dom)
                     return True
         return False
+
+
+def thing(v):
+    if is_animal(v):
+        return L.name(v)
+    return {"R": "a rock", "P": "a plant", "W": "water", EMPTY: "left empty"}[v]
+
+
+def one(v):
+    return L.name(v) if is_animal(v) else {"R": "rock", "P": "plant", "W": "water piece", EMPTY: "empty tile"}[v]
+
+
+def many(v):
+    if is_animal(v):
+        return "%ss" % L.name(v)
+    return {"R": "rocks", "P": "plants", "W": "water pieces", EMPTY: "empty tiles"}[v]
+
+
+def names(ks):
+    ns = [L.name(k) for k in dict.fromkeys(ks)]
+    return ns[0] if len(ns) == 1 else ", ".join(ns[:-1]) + " and " + ns[-1]
 
 
 # ---------------------------------------------------------------- grading today's puzzles
@@ -300,10 +382,10 @@ def comfy_board(rng, h, w, kinds, n_animals, time):
     return None, None
 
 
-def make_mixed(rng, h, w, n_animals, n_kinds, open_pieces, time="day", tries=200):
+def make_mixed(rng, h, w, n_animals, n_kinds, open_pieces, time="day", tries=200, pool=POOL):
     """A mixed puzzle: the animals and some of the pieces around them are in the tray."""
     for _ in range(tries):
-        kinds = rng.sample(POOL, n_kinds)
+        kinds = rng.sample(pool, n_kinds)
         g, animals = comfy_board(rng, h, w, kinds, n_animals, time)
         if not g:
             continue

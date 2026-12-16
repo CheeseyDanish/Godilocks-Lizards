@@ -21,8 +21,10 @@ A cozy critter logic puzzle. Opens in Godot 4.2 or newer; tested in Godot 4.2.2 
   to place it, tap its head to turn it), counts heat, light and water around its whole body, lives
   alone, and hunts frogs and lizards at dusk. Wild only: caimans aren't pets.
 - Endless mode: the card at the top of the map, unlocked once the first chapter is done. Puzzles keep
-  coming, and every 3 solved the difficulty steps up, through 7 steps from one animal on a small board to
-  four animals on a 5x5 board at any time of day. Any animal can turn up, met or not. Endless puzzles don't
+  coming, and every 3 solved the difficulty steps up, through 10 steps from one animal on a small board to
+  mixed puzzles, where critters and pieces share the tray and every open tile gets filled, so where each
+  critter goes changes what the others feel. Mixed steps only use puzzles that need real reasoning
+  (`tools/mixlab.py` grades every puzzle by the hardest step it needs). Any animal can turn up, met or not. Endless puzzles don't
   count towards chapters or move animals into the room. "Start over" goes back to puzzle 1 and keeps your best.
 - Numbered tiles: in `levels.json` a big animal's tiles share a letter and number, so `J1J1` is one
   caiman lying across and a second caiman would be `J2`. One-tile animals and pieces stay one letter.

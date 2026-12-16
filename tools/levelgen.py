@@ -297,17 +297,28 @@ def is_solved(g):
 
 
 def _check_plan(g, empty):
-    """For each step i, the critters whose eight tiles are all settled once empty[i] is filled."""
+    """For each step i, the tiles whose 3x3 block is all settled once empty[i] is filled. A pinned critter
+    is checked around its whole body; any other tile is checked in case an animal gets placed on it
+    (mixed puzzles put animals in the tray). Matches rules.gd's solve."""
     h, w = len(g), len(g[0])
     order = {p: i for i, p in enumerate(empty)}
     plan = {}
-    for r, c in critter_cells(g):
-        m = max([order.get(q, -1) for q in body(g, r, c)])
-        for p in around8(g, r, c):
-            if p in order:
-                m = max(m, order[p])
-        plan.setdefault(m, []).append((r, c))
+    for r in range(h):
+        for c in range(w):
+            if g[r][c] == "#":
+                continue
+            pinned = kind(g[r][c]) in ROSTER
+            m = max([order.get(q, -1) for q in body(g, r, c)]) if pinned else order.get((r, c), -1)
+            for p in (around8(g, r, c) if pinned else nb8(h, w, r, c)):
+                if p in order:
+                    m = max(m, order[p])
+            plan.setdefault(m, []).append((r, c))
     return plan
+
+
+def ok_at(g, r, c):
+    """True unless an animal sits on (r, c) and isn't comfy."""
+    return kind(g[r][c]) not in ROSTER or status(g, r, c)["ok"]
 
 
 def solve(rows, tokens, limit=2, time=None):
@@ -324,7 +335,7 @@ def _solve(rows, tokens, limit):
     sup = Counter(tokens)
     plan = _check_plan(g, empty)
     out = []
-    if not all(status(g, r, c)["ok"] for r, c in plan.get(-1, [])):
+    if not all(ok_at(g, r, c) for r, c in plan.get(-1, [])):
         return []
 
     def rec(i):
@@ -339,7 +350,7 @@ def _solve(rows, tokens, limit):
                 continue
             sup[k] -= 1
             g[r][c] = k
-            if all(status(g, a, b)["ok"] for a, b in plan.get(i, [])):
+            if all(ok_at(g, a, b) for a, b in plan.get(i, [])):
                 rec(i + 1)
             sup[k] += 1
             g[r][c] = "."
@@ -353,7 +364,7 @@ def fillings(rows, kinds=PIECES):
     g = grid(rows)
     empty = [(r, c) for r in range(len(g)) for c in range(len(g[0])) if g[r][c] == "."]
     plan = _check_plan(g, empty)
-    if not all(status(g, r, c)["ok"] for r, c in plan.get(-1, [])):
+    if not all(ok_at(g, r, c) for r, c in plan.get(-1, [])):
         return Counter(), {}
     counts = Counter()
     example = {}
@@ -368,7 +379,7 @@ def fillings(rows, kinds=PIECES):
         r, c = empty[i]
         for k in kinds:
             g[r][c] = k
-            if all(status(g, a, b)["ok"] for a, b in plan.get(i, [])):
+            if all(ok_at(g, a, b) for a, b in plan.get(i, [])):
                 used.append(k)
                 rec(i + 1, used)
                 used.pop()

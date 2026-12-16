@@ -1,6 +1,7 @@
 """Endless mode: a pool of puzzles in steps that get harder, written to data/endless.json.
 
     python tools/endless.py            regenerate data/endless.json (seeded, so the same every time)
+    python tools/endless.py "Mix and match" ...   regenerate only the named steps; keep the rest as they are
     python tools/endless.py check      every puzzle has one answer, its hints finish it, every step is full
 
 Every puzzle uses the same rules, solver and hint writer as the chapters (levelgen.py). Endless mode may use
@@ -13,6 +14,7 @@ import sys
 import time as clock
 
 import levelgen as L
+import mixlab as M
 
 OUT = os.path.join(L.ROOT, "data", "endless.json")
 PER_STEP = 40
@@ -25,14 +27,20 @@ ALL = "DTLVKHGCXSYFMAJ"
 
 # Each step: name, mode, (rows, columns), how many animals, which animals, times of day, the mix of tiles.
 # fill steps: the animals are already on the board, the player places rocks, plants and water.
+# mixed steps: animals and pieces share the tray and every open tile gets filled, so each animal's spot
+# changes what the others feel. "floor" is the least reasoning a puzzle must need (mixlab's grade:
+# 1 scan, 2 count, 3 if-then); "open" is how many pieces around the animals start in the tray.
 STEPS = [
     {"name": "Settling in", "mode": "move", "size": (3, 4), "n": (1, 1), "pool": DAY, "times": ["day"]},
     {"name": "Two at once", "mode": "move", "size": (3, 5), "n": (2, 2), "pool": DAY + "CX", "times": ["day"]},
     {"name": "Building homes", "mode": "fill", "size": (3, 4), "n": (1, 2), "pool": DAY + "CX", "times": ["day"], "open": (4, 6)},
     {"name": "A busy room", "mode": "move", "size": (4, 5), "n": (3, 3), "pool": DAY + MILD, "times": ["day"], "kinds": 2},
     {"name": "Clashing needs", "mode": "fill", "size": (4, 5), "n": (2, 3), "pool": DAY + MILD, "times": ["day"], "open": (6, 8), "kinds": 2},
+    {"name": "Mix and match", "mode": "mixed", "size": (4, 4), "n": (2, 2), "pool": DAY + "CXGSY", "times": ["day"], "kinds": 2, "open": 4, "floor": 2},
     {"name": "After dark", "mode": "move", "size": (4, 5), "n": (3, 3), "pool": NIGHT + "J", "times": ["dusk", "night"], "kinds": 2},
     {"name": "Full house", "mode": "move", "size": (5, 5), "n": (4, 4), "pool": ALL, "times": ["day", "day", "dusk", "night"], "kinds": 3},
+    {"name": "Sharing a room", "mode": "mixed", "size": (4, 5), "n": (3, 3), "pool": DAY + "CXGSY", "times": ["day"], "kinds": 2, "open": 6, "floor": 3},
+    {"name": "Tangled up", "mode": "mixed", "size": (5, 5), "n": (3, 3), "pool": DAY + "CXGSY", "times": ["day"], "kinds": 3, "open": 8, "floor": 3},
 ]
 
 TERRAIN = "RRPPWW#.."
@@ -48,6 +56,9 @@ def tip(level):
     when = {"dusk": " It's dusk: only the twilight animals are awake.", "night": " It's night: rocks have cooled, and only the night animals are awake."}.get(level.get("time", "day"), "")
     if level.get("mode") == "move":
         return "Find a comfy spot for %s.%s Tap an animal to see what it needs." % (who, when)
+    if level.get("mode") == "mixed":
+        crowd = ", ".join(names) + " and the pieces"
+        return "%s share the tray, and every open tile gets filled. Where each one goes changes how the others feel." % crowd
     return "Make %s comfy with the pieces in the tray.%s Tap an animal to see what it needs." % (who, when)
 
 
@@ -119,6 +130,19 @@ def try_fill(rng, step, t):
     return lv, sol, hints
 
 
+def try_mixed(rng, step, t):
+    h, w = step["size"]
+    lv = M.make_mixed(rng, h, w, step["n"][0], step["kinds"], step["open"], t, tries=20, pool=step["pool"])
+    if not lv:
+        return None
+    p = M.Puzzle(lv["rows"], lv["tokens"], t)
+    grade, rounds = p.grade()
+    if grade < step["floor"] or p.answer != lv["solution"]:
+        return None
+    out = {"id": "?", "mode": "mixed", "rows": lv["rows"], "tokens": lv["tokens"], "time": t}
+    return out, lv["solution"], p.hints, (grade, rounds)
+
+
 def make_step(si, step, rng, per=PER_STEP, budget=400.0):
     out = []
     seen = set()
@@ -128,12 +152,12 @@ def make_step(si, step, rng, per=PER_STEP, budget=400.0):
         tries += 1
         t = rng.choice(step["times"])
         try:
-            got = (try_move if step["mode"] == "move" else try_fill)(rng, step, t)
+            got = {"move": try_move, "fill": try_fill, "mixed": try_mixed}[step["mode"]](rng, step, t)
         except (L.Stuck, AssertionError, ValueError, KeyError):
             got = None
         if not got:
             continue
-        lv, sol, hints = got
+        lv, sol, hints = got[:3]
         key = tuple(lv["rows"]) + (lv["tokens"],)
         if key in seen:
             continue
@@ -145,11 +169,12 @@ def make_step(si, step, rng, per=PER_STEP, budget=400.0):
         lv["solution"] = sol
         lv["hints"] = hints
         lv["critters"] = L.critters_of(sol)
-        lv["depth"] = list(L.depth(hints))
+        lv["depth"] = list(got[3] if len(got) > 3 else L.depth(hints))
         if any(L.ROSTER[k].get("wild") for k in lv["critters"]):
             lv["wild"] = True
         lv["tip"] = tip(lv)
-        lv["nudge"] = "Start with the animal that has the fewest comfy spots."
+        lv["nudge"] = ("Look for a tile that only one thing can fill: a corner where no animal could be comfy, or the last piece of a kind."
+                       if step["mode"] == "mixed" else "Start with the animal that has the fewest comfy spots.")
         if t == "day":
             del lv["time"]
         out.append(lv)
@@ -162,11 +187,21 @@ def make_step(si, step, rng, per=PER_STEP, budget=400.0):
     return out
 
 
-def build(per=PER_STEP):
-    rng = random.Random(SEED)
+def build(per=PER_STEP, only=None):
+    old = {}
+    if only and os.path.exists(OUT):
+        old = {s["name"]: s["levels"] for s in json.load(open(OUT, encoding="utf-8"))["steps"]}
     steps = []
     for si, step in enumerate(STEPS):
-        steps.append({"name": step["name"], "levels": make_step(si, step, rng, per)})
+        if only and step["name"] not in only and step["name"] in old:
+            levels = old[step["name"]]
+            for i, lv in enumerate(levels):
+                lv["id"] = "e%d-%d" % (si + 1, i + 1)
+                lv["step"] = si
+        else:
+            # each step has its own dice, so regenerating one leaves the others alone
+            levels = make_step(si, step, random.Random("%d %s" % (SEED, step["name"])), per)
+        steps.append({"name": step["name"], "levels": levels})
     with open(OUT, "w", encoding="utf-8", newline="\n") as f:
         json.dump({"per_step": 3, "steps": steps}, f, ensure_ascii=False, indent=1)
         f.write("\n")
@@ -186,6 +221,12 @@ def check():
             t = l.get("time")
             with L.at_time(t):
                 sols = (L.solve_move if l.get("mode") == "move" else L.solve)(l["rows"], l["tokens"], 2)
+            if l.get("mode") == "mixed":
+                # the reasoning floor still holds
+                floor = next(st["floor"] for st in STEPS if st["name"] == s["name"])
+                if M.Puzzle(l["rows"], l["tokens"], t).grade()[0] < floor:
+                    print("FAIL %s is easier than its step" % l["id"])
+                    bad += 1
             g = L.grid(l["rows"])
             sg = L.grid(l["solution"])
             for r, c, _, _ in l["hints"]:
@@ -203,4 +244,4 @@ def check():
 if __name__ == "__main__":
     if sys.argv[1:2] == ["check"]:
         sys.exit(1 if check() else 0)
-    build()
+    build(only=sys.argv[1:] or None)

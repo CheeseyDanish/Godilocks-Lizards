@@ -175,6 +175,11 @@ func is_move() -> bool:
     return lv.get("mode", "") == "move"
 
 
+# Mixed puzzles: critters and pieces share the tray, and every open tile gets filled.
+func is_mixed() -> bool:
+    return lv.get("mode", "") == "mixed"
+
+
 func base_at(r: int, c: int) -> String:
     return base[r][c]
 
@@ -352,6 +357,14 @@ func tap(r: int, c: int) -> void:
         return
     var cur: String = g[r][c]
     var cur_k := Rules.kind(cur)
+    if is_mixed() and Store.roster.has(cur_k) and not Store.roster.has(sel) and sel != "erase":
+        # with a piece picked, tapping a critter you moved in shows how it feels instead of covering it
+        sel_crit = Vector2i(r, c)
+        show_tip = false
+        hint_text = ""
+        picked = true
+        render()
+        return
     var before := rows_of()
     var h_before := hinted.duplicate()
     var placed = null
@@ -590,6 +603,12 @@ func render(pop = null, fresh: Array = []) -> void:
     var tokens_n: int = String(lv["tokens"]).length()
     if is_move():
         _comfy.text = "%d of %d comfy" % [placed_ok, tokens_n]
+    elif is_mixed():
+        var want := 0
+        for i in tokens_n:
+            if Store.roster.has(String(lv["tokens"])[i]):
+                want += 1
+        _comfy.text = "%d of %d comfy" % [ok_n, want]
     elif state == "left":
         _comfy.text = "All comfy · %d left" % left
     else:
@@ -642,7 +661,7 @@ func _render_pieces(s: Dictionary, done: bool, state: String) -> void:
 
 func _pick(k: String) -> void:
     sel = k
-    if is_move() and Store.roster.has(sel):
+    if (is_move() or is_mixed()) and Store.roster.has(sel):
         sel_crit = null
         show_tip = false
         hint_text = ""
@@ -658,6 +677,9 @@ func _render_ibox(state: String, left: int, crit_n: int, ok_n: int) -> void:
     elif state == "left" and is_move():
         if crit_n > 0:
             msg = "<b>Everyone so far is comfy, and %d critter%s a home.</b> Pick %s below." % [left, " still needs" if left == 1 else "s still need", "it" if left == 1 else "one"]
+    elif state == "left" and is_mixed():
+        if crit_n > 0:
+            msg = "<b>Everyone’s comfy, but %d thing%s still in the tray.</b> Every critter and piece goes on the board, so find spots that keep them all comfy." % [left, " is" if left == 1 else "s are"]
     elif state == "left":
         msg = "<b>Everyone’s comfy, but %d piece%s still in the tray.</b> Every piece has to go on the board, so find spots that keep them comfy." % [left, " is" if left == 1 else "s are"]
     elif state == "full" and is_move():
@@ -666,7 +688,7 @@ func _render_ibox(state: String, left: int, crit_n: int, ok_n: int) -> void:
         msg = "<b>The board is full, but %d critter%s comfy yet.</b> Tap one to see what it needs." % [bad, " isn’t" if bad == 1 else "s aren’t"]
     if picked and sel_crit != null and state != "solved":
         msg = ""
-    var tray_info := is_move() and sel_crit == null and Store.roster.has(sel)
+    var tray_info := (is_move() or is_mixed()) and sel_crit == null and Store.roster.has(sel)
     var tip_on := hint_text != "" or msg != "" or show_tip or (sel_crit == null and not tray_info)
     ibox_shows = "text" if tip_on else "card"
     if tip_on:
@@ -682,6 +704,8 @@ func _render_ibox(state: String, left: int, crit_n: int, ok_n: int) -> void:
             ok_btn = "Got it"
         elif is_move():
             text = "Pick a critter below, then tap a spot to move it in. Tap a critter on the board to see how it feels."
+        elif is_mixed():
+            text = "Pick a critter or a piece below, then tap open tiles. Every tile gets filled, and each critter changes what its neighbours feel."
         else:
             text = "Pick a piece below, then tap open tiles. Tap a critter to see what it needs."
         var r := Art.rich(Art.bb(text), 15)

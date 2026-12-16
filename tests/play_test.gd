@@ -64,7 +64,7 @@ func _endless(store, main, play) -> void:
 	store.data = store.blank()
 	store.data["seen_help"] = true
 	store.data["auto"] = false
-	check(store.endless_steps.size() == 7, "endless has 7 steps (got %d)" % store.endless_steps.size())
+	check(store.endless_steps.size() == 10, "endless has 10 steps (got %d)" % store.endless_steps.size())
 	for s in store.endless_steps:
 		check(s["levels"].size() >= 8, "endless step %s has puzzles" % s["name"])
 	check(not store.endless_unlocked(), "endless is locked on a new save")
@@ -112,6 +112,7 @@ func _endless(store, main, play) -> void:
 	main.play_endless()
 	check(int(play.lv["step"]) == store.endless_steps.size() - 1, "far along, it stays at the hardest step")
 	check(typeof(play.lv["hints"][0][0]) == TYPE_INT, "hints are whole numbers after a save")
+	_mixed(store, play)
 
 	# the map card shows progress, and Start over goes back to puzzle 1 but keeps the best
 	main.close_dialog()
@@ -120,10 +121,48 @@ func _endless(store, main, play) -> void:
 	check(mt.contains("Endless") and mt.contains("501"), "the map card shows the puzzle you're on (got %s)" % mt.substr(0, 200))
 	var best_before := int(store.data["endless"]["best"])
 	store.endless_restart()
-	check(store.endless_done() == 0 and best_before == 3 and int(store.data["endless"]["best"]) == best_before, "Start over resets the run but keeps the best")
+	check(store.endless_done() == 0 and best_before >= 3 and int(store.data["endless"]["best"]) == best_before, "Start over resets the run but keeps the best")
 	main.play_endless()
 	check(int(play.lv["step"]) == 0, "after Start over it's step 1 again")
 	main.close_dialog()
+
+
+# A mixed puzzle: critters and pieces share the tray and every open tile gets filled.
+func _mixed(store, play) -> void:
+	check(play.is_mixed(), "the hardest step is mixed")
+	var ks: Array = play.kinds()
+	var crit := ""
+	var piece := ""
+	for k in ks:
+		if store.roster.has(k) and crit == "":
+			crit = k
+		elif "RPW".contains(k) and piece == "":
+			piece = k
+	check(crit != "" and piece != "", "the tray holds a critter and a piece (got %s)" % str(ks))
+	var sol: Array = play.Rules.grid_from_rows(play.lv["solution"])
+	var at := Vector2i(-1, -1)
+	for r in sol.size():
+		for c in sol[r].size():
+			if at.x < 0 and play.base_at(r, c) == "." and sol[r][c] == crit:
+				at = Vector2i(r, c)
+	play._pick(crit)
+	play.tap(at.x, at.y)
+	check(play.g[at.x][at.y] == crit, "a critter from the tray moves onto an open tile")
+	play._pick(piece)
+	var before: Array = play.rows_of()
+	play.tap(at.x, at.y)
+	check(play.rows_of() == before and play.sel_crit == at, "with a piece picked, tapping that critter shows it instead of covering it")
+	play._pick("erase")
+	play.tap(at.x, at.y)
+	check(play.g[at.x][at.y] == ".", "Clear takes the critter back to the tray")
+	play.nudged = true
+	play.do_hint()
+	var filled := 0
+	for row in play.rows_of():
+		filled += String(row).count(".")
+	check(play.hint_text != "" and filled < String("".join(play.lv["rows"])).count("."), "a hint fills a tile and says why")
+	solve_here(play)
+	check(play.solved_now(), "a filled board with everyone comfy is solved")
 
 
 func _run() -> void:

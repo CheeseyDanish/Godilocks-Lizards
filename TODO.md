@@ -1,5 +1,13 @@
 # Warm Spot to-do
 
+## Done (2026-12-16): mixed puzzles in endless
+
+Critters and pieces in one tray, every open tile filled (`"mode": "mixed"`). Three new endless steps:
+Mix and match (4x4, at least "count" reasoning), Sharing a room (4x5) and Tangled up (5x5), both needing
+if-then reasoning. `tools/mixlab.py` grades puzzles (scan, count, if-then, deeper) and writes the hints.
+Design log: [docs/design-consult/](docs/design-consult/). Next: a chapter that introduces mixed puzzles,
+a reasoning floor for the move-in steps, and a count of unhappy critters instead of faces in hard steps.
+
 ## Done (2026-12-16): endless mode
 
 Design: [docs/superpowers/specs/2026-12-16-endless-design.md](docs/superpowers/specs/2026-12-16-endless-design.md).
