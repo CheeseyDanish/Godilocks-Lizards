@@ -45,6 +45,13 @@ func _run() -> void:
 	await process_frame
 	var play = main.play
 
+	# only animals with a chapter in the game are listed (one waiting for its chapter isn't)
+	var homeless: Array = []
+	for k in store.roster.keys():
+		if int(store.roster[k]["world"]) >= store.worlds.size():
+			homeless.append(k)
+	check(homeless.is_empty(), "every listed animal has a chapter (got %s)" % [homeless])
+
 	# pinned sleepers don't count toward a move-in's comfy counter
 	main.play_level("ns-1", false)
 	check(play._comfy.text == "0 of 1 comfy", "ns-1 starts at 0 of 1 comfy (got %s)" % play._comfy.text)

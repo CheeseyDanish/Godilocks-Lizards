@@ -52,11 +52,15 @@ func _load_data() -> void:
     for k in cr.keys():
         var c: Dictionary = cr[k]
         c["world"] = int(c["world"])
+        # an animal whose chapter isn't in the game yet isn't listed anywhere
+        if c["world"] >= worlds.size():
+            continue
         c["home"]["w"] = float(c["home"]["w"])
         c["home"]["h"] = float(c["home"]["h"])
         for key in ["likes", "must", "size", "eats", "prey", "spares", "diet", "diet_src"]:
             if not c.has(key):
                 c[key] = "big" if key == "size" else ""
+        c["tiles"] = int(c.get("tiles", 1))
         roster[k] = c
 
 

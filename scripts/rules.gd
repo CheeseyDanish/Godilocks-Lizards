@@ -1,6 +1,7 @@
 # Warm Spot rules (v2), the same as web/src/rules.js and critter-puzzle/v2/v2.py.
-# A board is an Array of rows; each row is an Array of one-letter Strings:
+# A board is an Array of rows; each row is an Array of tile Strings:
 # "." open, "#" log, "R" rock, "P" plant, "W" water, any roster letter = critter.
+# A big animal's tiles carry its letter and a number: "J1" "J1" is one 2-tile caiman, "J2" "J2" another.
 extends RefCounted
 
 
@@ -41,14 +42,132 @@ static func nb8(h: int, w: int, r: int, c: int) -> Array:
 	return out
 
 
+# A tile is one character, plus any digits right after it: "J1J1.R" -> "J1", "J1", ".", "R".
 static func grid_from_rows(rows: Array) -> Array:
 	var g: Array = []
 	for row in rows:
+		var s := String(row)
 		var line: Array = []
-		for i in String(row).length():
-			line.append(String(row)[i])
+		var i := 0
+		while i < s.length():
+			var j := i + 1
+			while j < s.length() and s[j] >= "0" and s[j] <= "9":
+				j += 1
+			line.append(s.substr(i, j - i))
+			i = j
 		g.append(line)
 	return g
+
+
+# The animal (or piece) a tile holds: "J1" -> "J".
+static func kind(t: String) -> String:
+	return t.substr(0, 1)
+
+
+static func tiles_of(k: String, roster: Dictionary) -> int:
+	return int(roster[k].get("tiles", 1)) if roster.has(k) else 1
+
+
+# Every tile of the animal on (r, c), in reading order. One tile unless it is a big animal.
+static func body(g: Array, r: int, c: int, roster: Dictionary) -> Array:
+	var t: String = g[r][c]
+	if tiles_of(kind(t), roster) == 1 or t == kind(t):
+		return [Vector2i(r, c)]
+	var out: Array = []
+	for a in g.size():
+		for b in g[a].size():
+			if g[a][b] == t:
+				out.append(Vector2i(a, b))
+	return out
+
+
+static func _ring(g: Array, cells: Array, eight: bool) -> Array:
+	var h := g.size()
+	var w: int = g[0].size()
+	var out: Array = []
+	for p in cells:
+		for q in (nb8(h, w, p.x, p.y) if eight else nb4(h, w, p.x, p.y)):
+			if not cells.has(q) and not out.has(q):
+				out.append(q)
+	out.sort_custom(func(a: Vector2i, b: Vector2i) -> bool: return a.x < b.x or (a.x == b.x and a.y < b.y))
+	return out
+
+
+# The tiles touching a side of any of these cells (the cells themselves left out).
+static func ring4(g: Array, cells: Array) -> Array:
+	return _ring(g, cells, false)
+
+
+# The tiles around these cells, corners included (the cells themselves left out).
+static func ring8(g: Array, cells: Array) -> Array:
+	return _ring(g, cells, true)
+
+
+# The distinct animals on these cells: a caiman's two tiles count once.
+static func animals_in(g: Array, cells: Array, roster: Dictionary = {}) -> Array:
+	var out: Array = []
+	for p in cells:
+		var t: String = g[p.x][p.y]
+		var k := kind(t)
+		var is_animal: bool = roster.has(k) if not roster.is_empty() else (k != "." and k != "#" and k != "R" and k != "P" and k != "W")
+		if is_animal and not out.has(t):
+			out.append(t)
+	return out
+
+
+# The tiles around the whole animal on (r, c).
+static func around8(g: Array, r: int, c: int, roster: Dictionary) -> Array:
+	return ring8(g, body(g, r, c, roster))
+
+
+# True when sol has the same thing on (r, c) as g: the same kind and, for a big animal, its other
+# tiles in the same places (the numbers may differ).
+static func same_at(g: Array, sol: Array, r: int, c: int, roster: Dictionary) -> bool:
+	if kind(g[r][c]) != kind(sol[r][c]):
+		return false
+	if tiles_of(kind(sol[r][c]), roster) == 1:
+		return g[r][c] == sol[r][c]
+	return body(g, r, c, roster) == body(sol, r, c, roster)
+
+
+# Problems with numbered tiles: only big animals carry numbers, and each number marks exactly as many
+# tiles as the animal has, in one straight touching line. Empty when the rows are fine.
+static func label_errors(rows: Array, roster: Dictionary) -> Array:
+	var g := grid_from_rows(rows)
+	var errs: Array = []
+	var seen := {}
+	for r in g.size():
+		for c in g[r].size():
+			var t: String = g[r][c]
+			var k := kind(t)
+			if not roster.has(k):
+				if t != k:
+					errs.append("%s at %d,%d: only animals carry numbers" % [t, r, c])
+				continue
+			if tiles_of(k, roster) == 1:
+				if t != k:
+					errs.append("%s at %d,%d: %s takes one tile, so it has no number" % [t, r, c, k])
+			elif t == k:
+				errs.append("%s at %d,%d: a big animal needs a number" % [t, r, c])
+			else:
+				if not seen.has(t):
+					seen[t] = []
+				seen[t].append(Vector2i(r, c))
+	for t in seen.keys():
+		var cells: Array = seen[t]
+		var n := tiles_of(kind(t), roster)
+		var r0: int = cells[0].x
+		var c0: int = cells[0].y
+		var across := true
+		var down := true
+		for i in cells.size():
+			if cells[i] != Vector2i(r0, c0 + i):
+				across = false
+			if cells[i] != Vector2i(r0 + i, c0):
+				down = false
+		if cells.size() != n or not (across or down):
+			errs.append("%s: needs %d tiles in a straight touching line" % [t, n])
+	return errs
 
 
 static func rows_from_grid(g: Array) -> Array:
@@ -86,22 +205,24 @@ static func is_prey(pred: Dictionary, prey: Dictionary, letter: String) -> bool:
 
 
 # Status of the critter at (r, c) at this time of day.
-# complete = every one of its eight neighbouring tiles is filled (for the "delayed faces" setting).
+# complete = every tile around it is filled (for the "delayed faces" setting).
 static func status(g: Array, r: int, c: int, roster: Dictionary, time: String = "day") -> Dictionary:
-	var h := g.size()
-	var w: int = g[0].size()
-	var me: String = g[r][c]
+	var me := kind(g[r][c])
 	var crit: Dictionary = roster[me]
+	# everything is counted around the whole body (one tile for most animals)
+	var cells := body(g, r, c, roster)
+	var around := ring8(g, cells)
 	var n4: Array = []
-	for p in nb4(h, w, r, c):
+	for p in ring4(g, cells):
 		n4.append(g[p.x][p.y])
 	var n8: Array = []
-	for p in nb8(h, w, r, c):
+	for p in around:
 		n8.append(g[p.x][p.y])
 	# awake neighbours: sleepers are tucked in their hides, so they aren't company and don't hunt
 	var up: Array = []
-	for x in n8:
-		if roster.has(x) and awake(roster[x], time):
+	for t in animals_in(g, around, roster):
+		var x := kind(t)
+		if awake(roster[x], time):
 			up.append(x)
 	var safe := true
 	for x in up:
@@ -139,11 +260,16 @@ static func status(g: Array, r: int, c: int, roster: Dictionary, time: String = 
 	return s
 
 
+# One cell per animal: its first tile in reading order.
 static func critter_cells(g: Array, roster: Dictionary) -> Array:
 	var out: Array = []
+	var seen := {}
 	for r in g.size():
 		for c in g[r].size():
-			if roster.has(g[r][c]):
+			var t: String = g[r][c]
+			if roster.has(kind(t)) and not seen.has(t):
+				if t != kind(t):
+					seen[t] = true
 				out.append(Vector2i(r, c))
 	return out
 
@@ -181,7 +307,11 @@ static func solve(rows: Array, tokens: String, roster: Dictionary, limit: int = 
 			if g[r][c] == "#":
 				continue
 			var m: int = order.get(Vector2i(r, c), -1)
-			for p in nb8(h, w, r, c):
+			# a big animal pinned on the board is checked once everything around its whole body is set
+			var near: Array = nb8(h, w, r, c)
+			if roster.has(kind(g[r][c])):
+				near = around8(g, r, c, roster)
+			for p in near:
 				if order.has(p):
 					m = max(m, order[p])
 			if not check_at.has(m):
@@ -197,7 +327,7 @@ static func solve(rows: Array, tokens: String, roster: Dictionary, limit: int = 
 
 static func _cell_ok(st: Dictionary, p: Vector2i) -> bool:
 	var g: Array = st["g"]
-	if not st["roster"].has(g[p.x][p.y]):
+	if not st["roster"].has(kind(g[p.x][p.y])):
 		return true
 	return status(g, p.x, p.y, st["roster"], st["time"])["ok"]
 
